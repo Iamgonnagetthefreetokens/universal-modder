@@ -41,9 +41,21 @@ function faceTexture(kind='normal'){
     g.lineTo(6+inset, 26);
     g.closePath();
   };
+  if(kind === 'blank'){
+    // the Banshee: no face at all, just a pale plate
+    g.fillStyle = '#d9d9d9'; shield(0); g.fill();
+    g.fillStyle = '#f4f4f4'; shield(3); g.fill();
+    const t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
   g.fillStyle = '#0d0d0d'; shield(0); g.fill();
-  const faceCol = kind === 'skull' ? '#e8e2cf' : '#b9b9b9';
+  const faceCol = kind === 'skull' ? '#e8e2cf' : kind === 'stone' ? '#8d8d8d' : '#b9b9b9';
   g.fillStyle = faceCol; shield(3); g.fill();
+  if(kind === 'stone'){
+    g.strokeStyle = '#444'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(16, 10); g.lineTo(24, 30); g.lineTo(20, 44); g.moveTo(46, 8); g.lineTo(40, 26); g.stroke();
+  }
   // pixel noise on face
   for(let i = 0; i < 260; i++){
     const x = Math.random()*S|0, y = Math.random()*S|0;
@@ -59,6 +71,7 @@ function faceTexture(kind='normal'){
     }
     g.fillStyle = '#111'; g.beginPath(); g.arc(cx, 20, 8.5, 0, Math.PI*2); g.fill();
     g.fillStyle = '#f2f2f2'; g.beginPath(); g.arc(cx, 20, 7, 0, Math.PI*2); g.fill();
+    if(kind === 'stone'){ g.fillStyle = '#222'; g.beginPath(); g.arc(cx, 20.5, 6, 0, Math.PI*2); g.fill(); return; }
     g.fillStyle = kind === 'red' ? '#ff1a1a' : '#0a0a0a';
     g.beginPath(); g.arc(cx, 20.5, 5, 0, Math.PI*2); g.fill();
     if(kind === 'red'){ g.fillStyle = '#ffb0b0'; g.fillRect(cx-1, 19, 2, 2); }
@@ -153,7 +166,7 @@ export function buildHandMesh(mat, scale=1, side=1){
 }
 
 // A complete monke. Origin = head center.
-export function makeMonke({ color=0x6b4a2f, name=null, longArms=false, face='normal', skeleton=false, tagColor='#fff' }={}){
+export function makeMonke({ color=0x6b4a2f, name=null, longArms=false, face='normal', skeleton=false, tagColor='#fff', tall=false }={}){
   const g = new THREE.Group();
   const mat = skeleton
     ? new THREE.MeshLambertMaterial({ color:0xe8e2cf, flatShading:true })
@@ -209,6 +222,7 @@ export function makeMonke({ color=0x6b4a2f, name=null, longArms=false, face='nor
 
   // arms
   const len = longArms ? 1.15 : 0.78;
+  if(tall){ torso.scale.y *= 1.35; torso.position.y -= 0.18; }
   const armL = buildArm(mat, len, -1), armR = buildArm(mat, len, 1);
   armL.position.set(-0.46, -0.3, 0.02);
   armR.position.set(0.46, -0.3, 0.02);
@@ -222,8 +236,18 @@ export function makeMonke({ color=0x6b4a2f, name=null, longArms=false, face='nor
   }
 
   const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _down = new THREE.Vector3(0,-1,0);
+  const trueColor = new THREE.Color(color);
+  let silhouette = false;
   const api = {
     group:g, mat, head, faceMesh, armL, armR, tag, len,
+    // dark shadow-figure mode: hides the ghost's real colors (true color can flicker through)
+    setSilhouette(on, flicker=false){
+      silhouette = on;
+      if(skeleton) return;
+      if(on && !flicker){ mat.color.setHex(0x0b0b0d); faceMesh.material.color.setHex(0x151515); }
+      else { mat.color.copy(trueColor); faceMesh.material.color.setHex(0xffffff); }
+    },
+    setTrueColor(c){ trueColor.set(c); if(!silhouette) mat.color.copy(trueColor); },
     setColor(c){ if(!skeleton) mat.color.set(c); },
     setName(n){
       if(tag){ g.remove(tag); tag.material.map.dispose(); }

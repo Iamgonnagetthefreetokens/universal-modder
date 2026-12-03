@@ -67,7 +67,7 @@ and right before every hunt the siren screams, and the birds go quiet. when the 
 
 "I JUST WANT TO BE HEARD. I AM NOT PBBV. I AM J3VU."
 
-[then a song, pitched way down: 'run rabbit, run rabbit, run, run, run']
+[then a children's song, pitched way down until it barely sounds like music]
 
 "neon green, color code zero nine zero. long arms. he spawns at the edge of the tutorial or at the stump. he doesn't walk anywhere. he blinks. you look at him and he's forty feet away, then you blink and he's twenty, then ten.
 
@@ -78,7 +78,7 @@ if you hear that rabbit song slowed down, don't stand still."
 >> Check the fallen log. Echo left something there.` },
 
   { id:'log', title:'TAPE 06 — RUN RABBIT',
-    body:`[recording — beside the fallen log. a music box plays 'Run Rabbit.']
+    body:`[recording — beside the fallen log. a music box plays the rabbit song.]
 
 "echo is cyan. you hardly ever see echo out in the forest. you see echo in the MIRROR.
 

@@ -1,54 +1,49 @@
 // ============================================================
-//  ghosts.js — Phasmophobia-style ghost director.
-//  Ghosts are NOT always around. The director rolls random
-//  events: manifestations true to each ghost's folklore,
-//  siren broadcasts, noises behind you, and — when your sanity
-//  is low — hunts, announced by the siren and silent birds.
+//  ghosts.js — Phasmophobia-style investigation director.
+//
+//  Each round ONE ghost type haunts the forest. It has a favorite
+//  room, three evidences, and its own folklore "tells". It wanders,
+//  touches things (EMF / handprints), manifests as a shadow figure,
+//  glitches the leaderboard, broadcasts through the siren, answers
+//  the spirit box — and learns who you are. Low sanity → hunts.
+//  Awareness 100% → the final hunt.
 // ============================================================
 import * as THREE from 'three';
-import { makeMonke, gtColor } from './monke.js';
+import * as PH from './physics.js';
 import * as A from './audio.js';
+import { makeMonke } from './monke.js';
+import { GHOST_TYPES, GHOST_IDS } from './ghostdata.js';
 
 const rand = (a, b) => a + Math.random()*(b-a);
 const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TAU = Math.PI*2;
-
-export const GHOST_DEFS = {
-  daisy: { name:'DAISY09', color:gtColor(9,6,9), longArms:true, tagColor:'#ffd0f6', ui:'#ff9ee8' },
-  pbbv:  { name:'PBBV',    color:new THREE.Color(0xe98a74), face:'red', ui:'#ff8a70' },
-  j3vu:  { name:'J3VU',    color:gtColor(0,9,0), longArms:true, ui:'#4dff4d' },
-  echo:  { name:'ECHO',    color:new THREE.Color(0x1fe3ee), ui:'#4ff3ff' },
-  lucy:  { name:'LUCY',    skeleton:true, face:'skull', ui:'#f3ead2' },
-};
+const _v = new THREE.Vector3();
 
 export function createDirector(C){
-  const ghosts = {};
-  for(const id in GHOST_DEFS){
-    const d = GHOST_DEFS[id];
-    const m = makeMonke({ color:d.color, name:d.name, longArms:!!d.longArms, face:d.face||'normal', skeleton:!!d.skeleton, tagColor:d.tagColor||'#fff' });
-    m.group.visible = false;
-    if(id === 'echo') m.group.traverse(o => { o.layers.set(2); o.castShadow = false; });
-    C.scene.add(m.group);
-    ghosts[id] = { id, def:d, monke:m, state:'off', t:0, x:0, y:0.9, z:0, yaw:0, em:null, song:null, data:{} };
-  }
-
+  const L = C.landmarks;
   const D = {
-    ghosts,
-    eventTimer: 22,          // first event comes a little after you spawn
-    huntCooldown: 40,
-    hunting: null,
-    warning: 0,              // hunt warning countdown
-    dreadTarget: 0,
-    sirenActive: false,
-    sirenSong: null, sirenEm: null, sirenT: 0,
-    lucyAnchor: null, lucyIdle: 0,
-    heartT: 0,
+    typeId:null, type:null, room:null, g:null,
+    emfSpots:[], awareness:0, final:false,
+    hunting:false, warning:0, huntCooldown:45, huntCheckT:1,
+    interactT:6, manifestT:30, leaderT:40, sirenT:50, eventT:50,
+    leaderGlitch:0, sirenActive:false, sirenBroadcast:0, sirenSong:null, sirenEm:null,
+    dreadTarget:0, nearest:99, heartT:0, milestones:new Set(),
+    lucy:null, lucyAnchor:null, lucyIdle:0,
   };
 
-  // ---------- helpers ----------
+  // ---------- Lucy (the one "real" ghost) ----------
+  {
+    const m = makeMonke({ color:0xe8e2cf, name:'LUCY', skeleton:true, face:'skull' });
+    m.group.visible = false; C.scene.add(m.group);
+    D.lucy = { id:'lucy', monke:m, x:0, y:0.95, z:0, yaw:0, state:'off', em:null, data:{}, def:{ name:'LUCY', ui:'#f3ead2' } };
+  }
+
   const P = () => C.player;
-  function distToPlayer(g){ const p = P(); return Math.hypot(g.x-p.x, g.y-p.y, g.z-p.z); }
-  function show(g, on){ g.monke.group.visible = on; }
+  const dist3 = (g) => { const p = P(); return Math.hypot(g.x-p.x, g.y-p.y, g.z-p.z); };
+  const has = (ev) => D.type.evidence.includes(ev);
+  const diff = () => C.difficulty();
+
   function place(g){
     g.monke.group.position.set(g.x, g.y, g.z);
     g.monke.group.rotation.y = g.yaw;
@@ -60,452 +55,523 @@ export function createDirector(C){
     let d = target - g.yaw; while(d > Math.PI) d -= TAU; while(d < -Math.PI) d += TAU;
     g.yaw += d*Math.min(1, k);
   }
-  function startEmitter(g, ref=4){ if(!g.em) g.em = A.makeEmitter(ref, 1.0); }
-  function stopSounds(g){
-    if(g.song){ g.song.stop(); g.song = null; }
-    if(g.em){ const em = g.em; g.em = null; setTimeout(() => em.dispose(), 800); }
-  }
-  function sayNear(g, text, opts){
-    const d = distToPlayer(g);
-    if(d < 38) A.speak(text, { ...opts, volume:Math.max(0.15, 1 - d/45) });
-  }
-  function spawn(g, state, x, y, z){
-    g.state = state; g.t = 0; g.x = x; g.y = y; g.z = z; g.data = {};
-    startEmitter(g);
-    show(g, true); place(g);
-    A.glitch(g.em);
-    C.rosterChanged();
-  }
-  function vanish(g){
-    if(g.state === 'off') return;
-    if(g.em) A.glitch(g.em);
-    stopSounds(g);
-    g.state = 'off'; show(g, false);
-    if(D.hunting === g){ D.hunting = null; D.huntCooldown = 28; }
-    C.rosterChanged();
-  }
-  function anyActive(){ return Object.values(ghosts).some(g => g.state !== 'off' && g.id !== 'echo'); }
+  function ensureEm(g, ref=4){ if(!g.em) g.em = A.makeEmitter(ref, 1.0); return g.em; }
+  function stopSong(g){ if(g.song){ g.song.stop(); g.song = null; } }
   function moveToward(g, tx, ty, tz, speed, dt){
     const dx = tx-g.x, dy = ty-g.y, dz = tz-g.z, d = Math.hypot(dx, dy, dz);
     if(d < 1e-3) return 0;
     const s = Math.min(d, speed*dt);
     g.x += dx/d*s; g.y += dy/d*s; g.z += dz/d*s;
-    g.y = Math.max(0.9, g.y);
+    g.y = Math.max(0.95, g.y);
     return d;
   }
-  // point somewhere around the player, out of their immediate view if possible
-  function spotAround(dist){
-    // camera forward is (-sin yaw, -cos yaw), so "behind" is (+sin, +cos)
-    const p = P();
-    const b = C.camYaw() + rand(-1.2, 1.2);
+  // a spot around the player, behind the camera
+  function spotBehind(dist, spread=1.2){
+    const p = P(), b = C.camYaw() + rand(-spread, spread);
     return { x:p.x + Math.sin(b)*dist, z:p.z + Math.cos(b)*dist };
   }
-
-  // ---------- siren broadcasts ----------
-  function sirenBroadcast(kind){
-    const L = C.landmarks.siren;
-    if(!D.sirenEm){ D.sirenEm = A.makeEmitter(7, 0.8); D.sirenEm.setPos(L.x, 7.8, L.z); }
-    D.sirenActive = true; D.sirenT = kind === 'pbbv' ? 9 : 16;
-    if(C.sirenMuted()){ C.caption('(the siren is muted... but its light is blinking)', '#aaa', 4); return; }
-    if(kind === 'daisy'){
-      D.sirenSong = A.makeSong('daisy', D.sirenEm, { pitch:0.98, vol:0.4, warble:0.7 });
-      C.caption('♪ The siren is singing: "Daisy, Daisy, give me your answer do..."', GHOST_DEFS.daisy.ui, 5);
-    } else if(kind === 'j3vu'){
-      D.sirenSong = A.makeSong('rabbit', D.sirenEm, { pitch:0.6, vol:0.45, warble:0.6 });
-      C.caption('♪ The siren: "Run rabbit, run rabbit..." (slowed down, deep)', GHOST_DEFS.j3vu.ui, 5);
-    } else {
-      A.robotSyllables(4, D.sirenEm, { base:80, vol:0.6, gap:0.6 });
-      A.staticBurst(2.5, 0.25, D.sirenEm);
-      C.caption('The siren crackles: "P... B... B... V..."', GHOST_DEFS.pbbv.ui, 4);
-    }
-    C.player.sanity -= 3;
+  function roomPoint(){
+    const a = rand(0, TAU), r = Math.sqrt(Math.random())*D.room.r*0.7;
+    return { x:D.room.x + Math.cos(a)*r, y:D.room.y + 0.45, z:D.room.z + Math.sin(a)*r };
   }
-  function stopSiren(){
+  function inStump(x, z){ return Math.hypot(x-L.stump.x, z-L.stump.z) < L.stump.rOut + 0.8; }
+  function show(g, on){ g.monke.group.visible = on; }
+
+  // ============================================================
+  //  reset / new contract
+  // ============================================================
+  D.reset = (typeId=null) => {
+    if(D.g){ stopSong(D.g); C.scene.remove(D.g.monke.group); if(D.g.em) D.g.em.dispose(); }
     if(D.sirenSong){ D.sirenSong.stop(); D.sirenSong = null; }
-    D.sirenActive = false;
-  }
-  D.onSirenMuteChanged = (muted) => {
-    // the folklore test: a REAL ghost's broadcast stops when you mute the siren
-    if(muted && D.sirenSong){ D.sirenSong.stop(); D.sirenSong = null; C.caption('The song cut out the moment you muted it. It was real.', '#fff', 4); }
-    // Daisy's own song also travels through the siren
-    const dz = ghosts.daisy;
-    if(dz.em && dz.state === 'manifest') dz.em.fade(muted ? 0.0 : 1.0);
+    lucyOff();
+    D.typeId = typeId || pick(GHOST_IDS);
+    D.type = GHOST_TYPES[D.typeId];
+    // favorite room (with folklore preferences)
+    const prefs = { banshee:'treehouse', pbbv:'bridge', daisy:'gazebo', j3vu:'tutorial' };
+    const pref = prefs[D.typeId];
+    D.room = (pref && Math.random() < 0.55) ? L.areas.find(a => a.id === pref) : pick(L.areas);
+    const t = D.type;
+    const m = makeMonke({ color:t.color, name:'??????', longArms:!!t.longArms, face:t.face || 'normal', tall:!!t.tall });
+    m.setSilhouette(true);
+    m.group.visible = false;
+    C.scene.add(m.group);
+    const rp = roomPoint();
+    D.g = { id:D.typeId, def:t, monke:m, x:rp.x, y:rp.y, z:rp.z, yaw:0, mode:'roam', t:0, data:{}, em:null, song:null, wander:rp, wanderT:0 };
+    Object.assign(D, {
+      emfSpots:[], awareness:0, final:false, hunting:false, warning:0, huntCooldown:45, huntCheckT:1,
+      interactT:5, manifestT:rand(25, 40), leaderT:rand(25, 45), sirenT:rand(30, 55), eventT:rand(40, 70),
+      leaderGlitch:0, sirenActive:false, sirenBroadcast:0, lucyAnchor:null, lucyIdle:0,
+    });
+    D.milestones = new Set();
+    C.setOrbs(has('orbs') ? D.room : null);
+    C.onLeaderGlitch(false, false);
   };
 
   // ============================================================
-  //  MANIFESTATIONS (harmless — unless they decide otherwise)
+  //  investigation readings (used by the equipment)
   // ============================================================
-  const manifest = {
-    daisy(){
-      const g = ghosts.daisy, path = C.landmarks.daisyPath;
-      spawn(g, 'manifest', path[0].x, path[0].y, path[0].z);
-      g.data = { wp:1, step:0, pointT:0 };
-      g.song = A.makeSong('daisy', g.em, { pitch:1, vol:0.45, warble:0.55 });
-      if(C.sirenMuted()) g.em.fade(0);
-      C.caption('♪ A distorted computer voice sings "Daisy Bell" from the stump...', GHOST_DEFS.daisy.ui, 5);
-    },
-    pbbv(){
-      const g = ghosts.pbbv, B = C.landmarks.bridge;
-      spawn(g, 'manifest', rand(B.x0, B.x1), B.y, B.z);
-      g.data = { dir:1, sayT:1, stare:0 };
-      C.caption('Static from the bridge... someone is pacing up there.', GHOST_DEFS.pbbv.ui, 4);
-    },
-    j3vu(){
-      const g = ghosts.j3vu;
-      const spot = Math.random() < 0.55 ? C.landmarks.tutorialEdge : { x:C.landmarks.stump.x, z:C.landmarks.stump.z-9 };
-      spawn(g, 'manifest', spot.x, 0.9, spot.z);
-      g.data = { said:false, sang:false, blinks:0 };
-    },
-    echo(){
-      const g = ghosts.echo;
-      if(C.nearMirror()){
-        // only visible IN the mirror, standing behind you
-        const p = P(), yaw = C.camYaw();
-        spawn(g, 'mirror', p.x + Math.sin(yaw)*1.6, 0.9, p.z + Math.cos(yaw)*1.6);
-        g.song = A.makeSong('rabbit', g.em, { pitch:1.5, vol:0.18, timbre:'box', warble:0.1 });
-        C.caption('♪ A music box plays "Run Rabbit" right behind you...', GHOST_DEFS.echo.ui, 4);
-      } else {
-        // run-by between distant trees
-        const p = P(), a = C.camYaw() + rand(-0.5, 0.5), d = rand(24, 34);
-        const fx = -Math.sin(a), fz = -Math.cos(a);
-        spawn(g, 'runby', p.x + fx*d - fz*14, 0.9, p.z + fz*d + fx*14);
-        g.data = { vx:fz*9, vz:-fx*9 };
-        g.monke.group.traverse(o => o.layers.set(0));
-        g.song = A.makeSong('rabbit', g.em, { pitch:1.5, vol:0.25, timbre:'box', warble:0.1 });
-        C.caption('♪ Something cyan just ran between the trees.', GHOST_DEFS.echo.ui, 3);
+  D.tempAt = (x, y, z) => {
+    if(inStump(x, z) && y < L.stump.h) return 18 + Math.sin(performance.now()*0.0003)*0.3;
+    const r = D.room;
+    const d = Math.hypot(x-r.x, z-r.z) + Math.abs(y-r.y)*1.6;
+    let t = 14.5 + Math.sin(x*0.1 + z*0.13)*0.8;
+    const R = r.r*1.25;
+    if(d < R){
+      const k = Math.pow(1 - d/R, 0.65);
+      t += ((has('freezing') ? -5.5 : 5.5) - t)*k;
+    }
+    if(D.g){ const gd = Math.hypot(x-D.g.x, y-D.g.y, z-D.g.z); if(gd < 4) t -= (1 - gd/4)*2.5; }
+    return t;
+  };
+  D.emfAt = (x, y, z) => {
+    let lvl = 1;
+    for(const s of D.emfSpots) if(Math.hypot(x-s.x, y-s.y, z-s.z) < 2.3) lvl = Math.max(lvl, s.level);
+    return lvl;
+  };
+  D.inGhostRoom = (x, y, z) => L.inArea(D.room, x, y, z);
+
+  const GENERIC_SB = ['Here.', 'Close.', 'Behind you.', 'Kid.', 'Leave.', 'Away.', 'Death.'];
+  D.askSpiritBox = (question) => {
+    const p = P();
+    awarenessBump(1.5);
+    if(D.hunting) return { text:null, reason:'static' };
+    const near = D.inGhostRoom(p.x, p.y, p.z) || Math.hypot(p.x-D.g.x, p.z-D.g.z) < 7;
+    if(!near) return { text:null, reason:'far' };
+    if(!has('spirit') || Math.random() > 0.5) return { text:null, reason:'none' };
+    const id = D.typeId, nm = C.playerName();
+    let text;
+    const tell = Math.random() < 0.55;
+    if(tell && id === 'pbbv') text = pick(['P. B. B. V.', 'Watching.', 'P B B V is here.']);
+    else if(tell && id === 'j3vu') text = pick(['I just want to be heard.', 'Not P B B V.', 'J 3 V U.']);
+    else if(tell && id === 'echo') text = question;                       // it echoes you
+    else if(tell && id === 'run') text = pick(['Run.', 'I see you.', 'Faster.']);
+    else text = Math.random() < 0.15 ? nm + '.' : pick(GENERIC_SB);
+    return { text, reason:'answer' };
+  };
+
+  function awarenessBump(n){ D.awareness = Math.min(100, D.awareness + n); }
+
+  // ============================================================
+  //  interactions: EMF + handprints + sounds
+  // ============================================================
+  function interact(){
+    const g = D.g;
+    const ox = g.x + rand(-1.5, 1.5), oy = g.y + rand(-0.6, 0.6), oz = g.z + rand(-1.5, 1.5);
+    const hit = PH.nearestSurface(ox, oy, oz, 3);
+    if(!hit) return;
+    let level = 2 + Math.floor(Math.random()*3);
+    if(has('emf') && Math.random() < 0.3) level = 5;
+    D.emfSpots.push({ x:hit.x, y:hit.y, z:hit.z, level, t:22 });
+    if(D.emfSpots.length > 14) D.emfSpots.shift();
+    if(has('uv') && Math.random() < 0.55) C.addPrint(hit);
+    // a sound where it touched
+    const em = A.makeEmitter(3, 1.2); em.setPos(hit.x, hit.y, hit.z);
+    const mat = hit.mat;
+    for(let i = 0; i < (Math.random() < 0.5 ? 1 : 3); i++){
+      if(mat === 'wood' || mat === 'bark'){ A.tone(150 + Math.random()*60, 0.1, { type:'triangle', vol:0.4, em, delay:i*0.22 }); A.noise(0.08, { vol:0.4, freq:900, q:1.5, em, delay:i*0.22 }); }
+      else A.noise(0.14, { vol:0.5, freq:500, q:0.7, type:'lowpass', em, delay:i*0.22 });
+    }
+    setTimeout(() => em.dispose(), 2000);
+    const p = P();
+    if(Math.hypot(p.x-hit.x, p.z-hit.z) < 14) C.caption(pick(['*knock*', '*hand taps*', '*something rustles nearby*', '*a branch creaks*']), '#ccc', 1.5);
+  }
+
+  // ============================================================
+  //  manifestations (shadow figure + folklore tells)
+  // ============================================================
+  function startManifest(){
+    const g = D.g, p = P(), id = D.typeId;
+    const d = Math.hypot(g.x-p.x, g.z-p.z);
+    g.mode = 'manifest'; g.t = 0; g.data = { dur:3.2, looked:0 };
+    ensureEm(g);
+    if(id === 'statue'){
+      const s = spotBehind(rand(4, 7), 0.6);
+      g.x = s.x; g.z = s.z; g.y = 0.95; g.data.dur = 9;
+      A.grind(g.em);
+    } else if(id === 'echo' && C.nearMirror()){
+      const s = spotBehind(1.6, 0.05);
+      g.x = s.x; g.z = s.z; g.y = 0.95; g.data.dur = 7; g.data.mirror = true;
+      g.monke.group.traverse(o => o.layers.set(2));
+      g.song = A.makeSong('rabbit', g.em, { pitch:1.5, vol:0.2, timbre:'box', warble:0.1 });
+    } else if(id === 'run'){
+      const a = C.camYaw() + rand(-0.4, 0.4), dd = rand(18, 26);
+      const fx = -Math.sin(a), fz = -Math.cos(a);
+      g.x = p.x + fx*dd - fz*12; g.z = p.z + fz*dd + fx*12; g.y = 0.95;
+      g.data.vx = fz*9; g.data.vz = -fx*9; g.data.dur = 2.8;
+      g.song = A.makeSong('rabbit', g.em, { pitch:1, vol:0.3, warble:0.4 });
+    } else if(d > 30){
+      // too far to be seen: move to the edge of its room nearest you
+      const k = (d - 22)/d; g.x += (p.x-g.x)*k; g.z += (p.z-g.z)*k;
+    }
+    show(g, true); place(g);
+    A.glitch(g.em);
+    if(id === 'pbbv'){ A.robotSyllables(4, g.em, { base:80, vol:0.5, gap:0.5 }); A.staticBurst(1.6, 0.2, g.em); }
+    if(id === 'warning'){ g.data.dur = 6; A.eas(g.em, 1.2); }
+    if(id === 'tiptoe') g.song = A.makeSong('tiptoe', g.em, { pitch:2, vol:0.12, timbre:'box', warble:0.2, loop:false });
+    if(id === 'daisy') g.song = A.makeSong('daisy', g.em, { pitch:1, vol:0.25, warble:0.9, loop:false });
+    if(id === 'j3vu') g.data.dur = 4;
+  }
+  function updateManifest(dt, t){
+    const g = D.g, p = P(), id = D.typeId, d = g.data;
+    g.t += dt;
+    const looking = !d.mirror && C.isLooking(g.x, g.y, g.z, 0.55);
+    if(looking){ d.looked += dt; p.sanity -= 2.2*dt; }
+    // shadow figure, flickering; true colors bleed through now and then
+    const flick = Math.random() < (id === 'daisy' ? 0.3 : 0.14);
+    g.monke.setSilhouette(true, flick);
+    g.monke.group.visible = d.mirror ? true : Math.random() > 0.12;
+    if(id === 'statue'){
+      // never moves while seen; vanishes after you've stared at it
+      if(!looking && Math.random() < dt*0.8){ const k = 0.3; g.x += (p.x-g.x)*k; g.z += (p.z-g.z)*k; A.grind(g.em); }
+      if(d.looked > 1.6){ endManifest(); return; }
+      facePlayer(g, 1);
+    } else if(id === 'run'){
+      g.x += d.vx*dt; g.z += d.vz*dt; g.yaw = Math.atan2(d.vx, d.vz);
+      g.monke.walkCycle(t*14, 1.1);
+    } else if(id === 'daisy'){
+      d.step = (d.step || 0) + dt;
+      if(d.step > 0.18){ moveToward(g, p.x, g.y, p.z, 1.6, d.step); d.step = 0; }
+      facePlayer(g, 1); g.monke.walkCycle(Math.floor(t*6)*1.2, 0.6);
+      g.monke.setTrueColor(new THREE.Color().setHSL((t*0.3)%1, 0.7, 0.75));
+    } else if(id === 'pbbv'){
+      facePlayer(g, dt*3);
+      const fx = Math.sin(g.yaw), fz = Math.cos(g.yaw);
+      _v.set(g.x + fx*0.9, g.y - 0.2, g.z + fz*0.9);
+      g.monke.aimArm(-1, _v); g.monke.aimArm(1, _v);
+    } else if(id === 'j3vu'){
+      facePlayer(g, 1);
+      _v.set(p.x, p.y, p.z); g.monke.aimArm(1, _v);
+      if(!d.blinked && g.t > 2.2){ d.blinked = true; const k = 0.3; g.x += (p.x-g.x)*k; g.z += (p.z-g.z)*k; A.glitch(g.em); C.glitchScreen(0.2); }
+    } else if(id === 'banshee'){
+      facePlayer(g, 1);
+      if(looking && !d.screamed){
+        d.screamed = true; d.dur = Math.max(d.dur, g.t + 1.8);
+        A.shriek(g.em, 1); C.glitchScreen(0.5); p.sanity -= 12;
+        C.caption('An ear-piercing scream!', '#fff', 2.5);
       }
-    },
-  };
-
-  // ---------- audio-only events ----------
-  function behindYou(){
-    const s = spotAround(3);
-    const em = A.makeEmitter(2, 1.2); em.setPos(s.x, 0.4, s.z);
-    for(let i = 0; i < 3; i++) setTimeout(() => A.tap(pick(['grass','wood']), 0.9), i*380);
-    setTimeout(() => { A.robotSyllables(2, em, { base:70, vol:0.25, gap:0.5 }); }, 1300);
-    setTimeout(() => em.dispose(), 4000);
-    C.caption('...hand taps, right behind you.', '#ddd', 3);
-    C.player.sanity -= 4;
+    } else if(id === 'echo' && d.mirror){
+      const yaw = C.camYaw();
+      g.x += (p.x + Math.sin(yaw)*1.6 - g.x)*Math.min(1, dt*3);
+      g.z += (p.z + Math.cos(yaw)*1.6 - g.z)*Math.min(1, dt*3);
+      facePlayer(g, 1);
+      g.monke.poseArm(1, -2.4 + Math.sin(t*6)*0.4, 0.4);
+      if(!C.nearMirror()) { endManifest(); return; }
+    } else {
+      facePlayer(g, dt*4);
+    }
+    if(g.song) g.song.tick();
+    place(g);
+    if(g.t > d.dur) endManifest();
+  }
+  function endManifest(){
+    const g = D.g;
+    A.glitch(g.em);
+    stopSong(g);
+    g.monke.group.traverse(o => o.layers.set(0));
+    show(g, false);
+    g.monke.setTrueColor(D.type.color);
+    g.mode = 'roam';
+    // back to its room
+    const rp = roomPoint(); g.x = rp.x; g.y = rp.y; g.z = rp.z;
   }
 
   // ============================================================
-  //  HUNTS
+  //  leaderboard glitch / siren broadcast
   // ============================================================
-  function beginHuntWarning(id){
-    D.warning = 3.6; D.warnId = id;
-    const L = C.landmarks.siren;
-    if(!D.sirenEm){ D.sirenEm = A.makeEmitter(7, 0.8); D.sirenEm.setPos(L.x, 7.8, L.z); }
-    A.sfx.sirenWarn(D.sirenEm);
-    D.sirenActive = true; D.sirenT = 4;
-    C.caption('THE SIREN IS SCREAMING. THE BIRDS WENT QUIET. HIDE.', '#ff5050', 4);
+  function sirenEm(){
+    if(!D.sirenEm){ D.sirenEm = A.makeEmitter(9, 0.7); D.sirenEm.setPos(L.siren.x, 7.8, L.siren.z); }
+    return D.sirenEm;
   }
-  function startHunt(id){
-    const g = ghosts[id];
-    let sx, sz, sy = 0.9;
-    if(id === 'daisy'){ const s = C.landmarks.stump; sx = s.x; sz = s.z - 9; }
-    else if(id === 'j3vu'){ const s = spotAround(22); sx = s.x; sz = s.z; }
-    else { const s = spotAround(rand(20, 28)); sx = s.x; sz = s.z; }
-    if(g.state !== 'off') { stopSounds(g); }
-    spawn(g, 'hunt', sx, sy, sz);
-    D.hunting = g;
-    g.data = { dur:22 + C.collected()*2, lastX:P().x, lastZ:P().z, lastY:P().y, losT:0, blinkT:2.5, sayT:0.5, stepAcc:0 };
+  function sirenBroadcast(){
+    D.sirenActive = true; D.sirenBroadcast = 11;
+    const p = P();
+    const near = Math.hypot(p.x-L.siren.x, p.z-L.siren.z) < 48;
+    if(C.sirenMuted()){ if(near) C.caption('The siren lamp is blinking... (siren is muted)', '#aaa', 3); return; }
+    const em = sirenEm();
+    if(D.typeId === 'daisy') D.sirenSong = A.makeSong('daisy', em, { pitch:0.97, vol:0.4, warble:0.9 });
+    else if(D.typeId === 'j3vu') D.sirenSong = A.makeSong('rabbit', em, { pitch:0.6, vol:0.45, warble:0.7 });
+    else if(D.typeId === 'warning'){ A.eas(em, 2.5); }
+    else { A.staticBurst(3, 0.3, em); A.robotSyllables(5, em, { base:70, vol:0.5, gap:0.55 }); }
+    if(near) C.caption('The siren is broadcasting something...', '#ffb0b0', 3.5);
+  }
+
+  // ============================================================
+  //  hunts
+  // ============================================================
+  function beginWarning(){
+    D.warning = D.typeId === 'warning' ? 5 : 3.6;
+    D.sirenActive = true; D.sirenBroadcast = D.warning + 0.5;
+    if(D.typeId === 'warning'){
+      A.eas(sirenEm(), 1);
+      C.caption('EMERGENCY ALERT. THIS IS NOT A TEST. HIDE.', '#ffb347', 4);
+      A.speak('Warning. This lobby contains a virus. Leave immediately.', { pitch:0.6, rate:0.9, volume:0.8 });
+    } else {
+      if(!C.sirenMuted()) A.sfx.sirenWarn(sirenEm());
+      C.caption(C.sirenMuted() ? 'The siren lamp is flashing red. The birds went quiet...' : 'THE SIREN IS SCREAMING. THE BIRDS WENT QUIET. HIDE.', '#ff5050', 4);
+    }
+  }
+  function startHunt(){
+    const g = D.g, p = P();
+    stopSong(g);
+    if(g.mode === 'manifest') endManifest();
+    g.mode = 'hunt'; g.t = 0;
+    // spawn in its room (outside the stump)
+    const rp = roomPoint(); g.x = rp.x; g.y = rp.y; g.z = rp.z;
+    if(D.final){ const s = spotBehind(rand(18, 25)); g.x = s.x; g.z = s.z; g.y = 0.95; }
+    ensureEm(g, 5);
+    D.hunting = true;
+    const mimic = pick(['daisy', 'j3vu', 'run']);
+    g.data = { dur:D.final ? 1e9 : 22 + D.awareness*0.12, lastX:p.x, lastY:p.y, lastZ:p.z, losT:0, blinkT:2.5, sayT:1, stepAcc:0, shriekT:0, mimic };
+    const id = D.typeId;
     if(id === 'daisy') g.song = A.makeSong('daisy', g.em, { pitch:0.92, vol:0.7, warble:0.95 });
     if(id === 'j3vu')  g.song = A.makeSong('rabbit', g.em, { pitch:0.55, vol:0.7, warble:0.8 });
-    C.caption(`${g.def.name} IS HUNTING`, g.def.ui, 3);
+    if(id === 'run')   g.song = A.makeSong('rabbit', g.em, { pitch:1.0, vol:0.6, warble:0.5 });
+    if(id === 'echo')  g.song = A.makeSong('rabbit', g.em, { pitch:1.5, vol:0.35, timbre:'box', warble:0.1 });
+    if(id === 'tiptoe'){ g.em.panner.refDistance = 1.2; g.em.panner.rolloffFactor = 2.2; g.song = A.makeSong('tiptoe', g.em, { pitch:2, vol:0.3, timbre:'box', warble:0.3 }); }
+    if(id === 'warning') g.data.easT = 0.5;
+    show(g, true); place(g);
+    A.glitch(g.em);
   }
-  D.forceHunt = (id) => { if(!D.hunting && !D.warning) beginHuntWarning(id); };
+  function endHunt(){
+    const g = D.g;
+    stopSong(g); A.glitch(g.em);
+    show(g, false);
+    g.mode = 'roam'; D.hunting = false;
+    D.huntCooldown = D.final ? 5 : 25;
+    g.monke.setSilhouette(true);
+    if(g.em){ g.em.panner.refDistance = 4; g.em.panner.rolloffFactor = 1; }
+    const rp = roomPoint(); g.x = rp.x; g.y = rp.y; g.z = rp.z;
+    if(D.final) D.warning = 4;     // it never stops now
+  }
+  D.endHunt = (g) => { if(g && g.id === 'lucy') lucyOff(); else endHunt(); };
 
-  function updateHunt(g, dt, t){
-    const p = P(), d = g.data;
+  function updateHunt(dt, t){
+    const g = D.g, p = P(), d = g.data, id = D.typeId;
     g.t += dt;
-    const sees = (distToPlayer(g) < 7) || C.los(g.x, g.y+0.3, g.z);
-    if(sees){ d.lastX = p.x; d.lastY = p.y; d.lastZ = p.z; d.losT = 0; }
-    else d.losT += dt;
+    const dist = dist3(g);
+    const safe = inStump(p.x, p.z) && p.y < L.stump.h && !D.final;
+    let sees = !safe && (dist < 6 || (dist < 35 && C.los(g.x, g.y+0.3, g.z)));
+    if(!safe && C.deviceActive() && dist < 11) sees = true;          // it hears your electronics
+    if(!safe && id === 'warning') sees = true;                       // the bot always knows
+    if(sees){ d.lastX = p.x; d.lastY = p.y; d.lastZ = p.z; d.losT = 0; } else d.losT += dt;
     const tx = d.lastX, ty = d.lastY, tz = d.lastZ;
-    const esc = 1 + C.collected()*0.035;
-    let speed = 4.2*esc;
+    const esc = 1 + D.awareness*0.003 + (D.final ? 0.12 : 0);
+    const beh = id === 'echo' ? d.mimic : id;
 
-    if(g.id === 'daisy'){
-      // robotic: moves in stiff little steps; glitches closer when far away
+    if(beh === 'daisy'){
       d.stepAcc += dt;
-      if(d.stepAcc > 0.11){ moveToward(g, tx, ty, tz, 4.4*esc, d.stepAcc); d.stepAcc = 0; }
+      if(d.stepAcc > 0.11){ moveToward(g, tx, ty, tz, 4.5*esc, d.stepAcc); d.stepAcc = 0; }
       d.blinkT -= dt;
-      if(d.blinkT <= 0 && distToPlayer(g) > 14 && sees){
-        d.blinkT = 3.5;
-        const k = 0.35; g.x += (p.x-g.x)*k; g.z += (p.z-g.z)*k; g.y = Math.max(0.9, g.y + (p.y-g.y)*k);
-        A.glitch(g.em);
-      }
-      const hue = (t*0.35) % 1; g.monke.setColor(new THREE.Color().setHSL(hue, 0.75, 0.72));
-    } else if(g.id === 'pbbv'){
-      // slow while you look at him... fast the moment you look away
+      if(d.blinkT <= 0 && dist > 14 && sees){ d.blinkT = 3.5; const k = 0.35; g.x += (p.x-g.x)*k; g.z += (p.z-g.z)*k; g.y = Math.max(0.95, g.y + (p.y-g.y)*k); A.glitch(g.em); }
+      if(id === 'daisy') g.monke.setTrueColor(new THREE.Color().setHSL((t*0.35)%1, 0.75, 0.72));
+    } else if(beh === 'pbbv'){
       const watched = C.isLooking(g.x, g.y, g.z, 0.5);
-      speed = watched ? 1.3 : 6.3*esc;
-      moveToward(g, tx, ty, tz, speed, dt);
+      moveToward(g, tx, ty, tz, watched ? 1.3 : 6.2*esc, dt);
       d.sayT -= dt;
-      if(d.sayT <= 0){
-        d.sayT = 6.5;
-        A.robotSyllables(4, g.em, { base:78, vol:0.7, gap:0.5 });
-        A.staticBurst(1.4, 0.35, g.em);
-        sayNear(g, Math.random() < 0.5 ? 'P. B. B. V.' : 'P B B V is watching. P B B V is here.', { pitch:0.05, rate:0.55 });
-      }
-    } else if(g.id === 'j3vu'){
-      // blinks toward you
+      if(d.sayT <= 0){ d.sayT = 6; A.robotSyllables(4, g.em, { base:78, vol:0.7, gap:0.5 }); A.staticBurst(1.4, 0.35, g.em); }
+    } else if(beh === 'j3vu'){
       d.blinkT -= dt;
       if(d.blinkT <= 0){
         d.blinkT = rand(1.8, 2.6);
-        const dist = distToPlayer(g);
-        if(dist > 6){
-          const k = Math.min(0.55, 7/dist);
-          g.x += (tx-g.x)*k; g.z += (tz-g.z)*k; g.y = Math.max(0.9, g.y + (ty-g.y)*k);
-          A.glitch(g.em);
-        }
+        if(dist > 6){ const k = Math.min(0.55, 7/dist); g.x += (tx-g.x)*k; g.z += (tz-g.z)*k; g.y = Math.max(0.95, g.y + (ty-g.y)*k); A.glitch(g.em); }
       }
-      moveToward(g, tx, ty, tz, distToPlayer(g) < 9 ? 5.2*esc : 1.6, dt);
-    } else if(g.id === 'lucy'){
-      moveToward(g, p.x, p.y, p.z, 7.2, dt);
-      if(Math.random() < dt*2) A.sfx.bones(g.em);
+      moveToward(g, tx, ty, tz, dist < 9 ? 5.0*esc : 1.6, dt);
+    } else if(beh === 'banshee'){
+      moveToward(g, tx, ty, tz, 4.4*esc, dt);
+      d.shriekT -= dt;
+      if(sees && d.shriekT <= 0){ d.shriekT = 2.6; A.shriek(g.em, 1 + Math.min(1.5, g.t*0.08)); }
+    } else if(beh === 'warning'){
+      moveToward(g, tx, ty, tz, 3.4*esc, dt);
+      d.easT -= dt;
+      if(d.easT <= 0){ d.easT = 9; A.eas(g.em, 1.5); }
+    } else if(beh === 'tiptoe'){
+      moveToward(g, tx, ty, tz, dist < 10 ? 6.0*esc : 3.0, dt);
+    } else if(beh === 'statue'){
+      const watched = C.isLooking(g.x, g.y, g.z, 0.65);
+      d.blinkT -= dt;
+      if(!watched && d.blinkT <= 0){ d.blinkT = 0.55; const dd = Math.hypot(tx-g.x, tz-g.z); if(dd > 0.1){ const s = Math.min(dd, 3.0*esc); g.x += (tx-g.x)/dd*s; g.z += (tz-g.z)/dd*s; g.y += (Math.max(0.95, ty)-g.y)*0.5; A.grind(g.em); } }
+    } else if(beh === 'run'){
+      moveToward(g, tx, ty, tz, sees ? 7.0*esc : 2.0, dt);
     }
 
-    // searching: lost you for a while → head to last known spot, then wander
-    if(d.losT > 4 && Math.hypot(g.x-tx, g.z-tz) < 1.5){
-      d.lastX = tx + rand(-8, 8); d.lastZ = tz + rand(-8, 8); d.lastY = 0.9;
+    // searching
+    if(d.losT > 4 && Math.hypot(g.x-tx, g.z-tz) < 1.5){ d.lastX = tx + rand(-8, 8); d.lastZ = tz + rand(-8, 8); d.lastY = 0.95; }
+    // can't enter the stump unless this is the final hunt
+    if(!D.final){
+      const sx = g.x-L.stump.x, sz = g.z-L.stump.z, sd = Math.hypot(sx, sz), R = L.stump.rOut + 1.2;
+      if(sd < R && g.y < L.stump.h + 1){ g.x = L.stump.x + sx/sd*R; g.z = L.stump.z + sz/sd*R; }
     }
-    facePlayer(g, dt*6);
-    g.monke.walkCycle(t*9, 0.9);
-    g.monke.aimArm(1, new THREE.Vector3(p.x, p.y, p.z));
+
+    // looks: flickers like a Phasmophobia ghost; real colors bleed through sometimes
+    const vis = Math.random() > (beh === 'statue' ? 0.02 : 0.25);
+    g.monke.group.visible = vis;
+    g.monke.setSilhouette(true, Math.random() < 0.28);
+    if(beh !== 'statue'){ facePlayer(g, dt*6); g.monke.walkCycle(t*9, 0.9); }
+    else facePlayer(g, 1);
+    _v.set(p.x, p.y, p.z); g.monke.aimArm(1, _v);
     place(g);
     if(g.song) g.song.tick();
 
-    // caught?
-    if(distToPlayer(g) < 1.1 && C.player.invuln <= 0){
-      C.onCatch(g);
+    if(dist < 1.1 && p.invuln <= 0 && !safe){ C.onCatch(g); return; }
+    if(g.t > d.dur){ C.caption('The hunt is over... for now.', '#ccc', 3); awarenessBump(4); endHunt(); }
+  }
+
+  // ---------- Lucy ----------
+  function lucyOff(){
+    const l = D.lucy; if(!l) return;
+    l.state = 'off'; l.monke.group.visible = false;
+    if(l.em){ const em = l.em; l.em = null; setTimeout(() => em.dispose(), 500); }
+  }
+  function updateLucy(dt){
+    const p = P(), l = D.lucy;
+    if(l.state === 'off'){
+      if(!D.lucyAnchor || Math.hypot(p.x-D.lucyAnchor.x, p.z-D.lucyAnchor.z) > 3.5){ D.lucyAnchor = { x:p.x, z:p.z }; D.lucyIdle = 0; }
+      else if(!C.inSafeUI()) D.lucyIdle += dt;
+      if(D.lucyIdle > 70 && !D.hunting && !D.warning){
+        D.lucyIdle = 0;
+        const s = spotBehind(26);
+        Object.assign(l, { state:'chase', x:s.x, y:0.95, z:s.z, t:0 });
+        l.em = A.makeEmitter(4, 1);
+        l.monke.group.visible = true;
+        A.sfx.drone(l.em, 5); A.sfx.bones(l.em);
+        C.caption('*bones clattering* — you stood still too long. LUCY is coming.', '#f3ead2', 4);
+      }
       return;
     }
-    if(g.t > d.dur){
-      C.caption(`${g.def.name} gave up... for now.`, g.def.ui, 3);
-      vanish(g);
-    }
-  }
-
-  // ============================================================
-  //  per-ghost manifestation updates
-  // ============================================================
-  function updateManifest(g, dt, t){
-    const p = P(), d = g.data;
-    g.t += dt;
-    if(g.id === 'daisy'){
-      const path = C.landmarks.daisyPath;
-      if(d.wp < path.length){
-        // stiff, frame-by-frame walk down the ramp
-        d.step += dt;
-        if(d.step > 0.16){
-          const w = path[d.wp];
-          const left = moveToward(g, w.x, w.y, w.z, 1.7, d.step);
-          g.yaw = Math.atan2(w.x-g.x, w.z-g.z) || g.yaw;
-          if(left < 0.3) d.wp++;
-          d.step = 0;
-        }
-        g.monke.walkCycle(Math.floor(t*6)*1.2, 0.6);
-        const hue = (t*0.25) % 1; g.monke.setColor(new THREE.Color().setHSL(hue, 0.7, 0.75));
-      } else {
-        // at the gazebo: she points at you
-        g.monke.setColor(GHOST_DEFS.daisy.color);
-        facePlayer(g, dt*3);
-        g.monke.aimArm(1, new THREE.Vector3(p.x, p.y, p.z));
-        g.monke.poseArm(-1, 0.1, 0.15);
-        if(d.pointT === 0) C.caption('DAISY09 is pointing at you.', GHOST_DEFS.daisy.ui, 3);
-        d.pointT += dt;
-        if(d.pointT > 4.5){
-          if(C.player.sanity < 60 && Math.random() < 0.55 && D.huntCooldown <= 0){ stopSounds(g); g.state = 'off'; startHunt('daisy'); return; }
-          vanish(g); return;
-        }
-      }
-      if(g.song) g.song.tick();
-      if(g.t > 45) vanish(g);
-    }
-    else if(g.id === 'pbbv'){
-      const B = C.landmarks.bridge;
-      if(!d.leaving){
-        g.x += d.dir*1.1*dt;
-        if(g.x > B.x1){ g.x = B.x1; d.dir = -1; }
-        if(g.x < B.x0){ g.x = B.x0; d.dir = 1; }
-        g.yaw = d.dir > 0 ? Math.PI/2 : -Math.PI/2;
-        // the triangle: both hands together in front of his chest
-        const fx = Math.sin(g.yaw), fz = Math.cos(g.yaw);
-        const tri = new THREE.Vector3(g.x + fx*0.9, g.y - 0.2, g.z + fz*0.9);
-        g.monke.aimArm(-1, tri); g.monke.aimArm(1, tri);
-        d.sayT -= dt;
-        if(d.sayT <= 0){
-          d.sayT = 5.5;
-          A.robotSyllables(4, g.em, { base:82, vol:0.55, gap:0.55 });
-          A.staticBurst(1.6, 0.18, g.em);
-          sayNear(g, 'P. B. B. V.', { pitch:0.05, rate:0.5 });
-          C.caption('"P... B... B... V..."', GHOST_DEFS.pbbv.ui, 2.5);
-        }
-        if(C.isLooking(g.x, g.y, g.z, 0.35)) d.stare += dt;
-        if(distToPlayer(g) < 7 || d.stare > 4){
-          d.leaving = 2.4;
-          facePlayer(g, 1);
-          A.staticBurst(2.2, 0.5, g.em);
-          sayNear(g, 'P B B V is watching. P B B V is here.', { pitch:0.01, rate:0.6 });
-          C.caption('"PBBV IS WATCHING. PBBV IS HERE."', '#ff3b3b', 3.5);
-          C.player.sanity -= 10;
-          C.glitchScreen(0.6);
-        }
-      } else {
-        facePlayer(g, 1);
-        d.leaving -= dt;
-        g.monke.group.scale.setScalar(1 + Math.random()*0.08);
-        if(d.leaving <= 0){ g.monke.group.scale.setScalar(1); vanish(g); return; }
-      }
-      if(g.t > 28 && !d.leaving) vanish(g);
-    }
-    else if(g.id === 'j3vu'){
-      facePlayer(g, dt*4);
-      g.monke.poseArm(-1, 0.05, 0.12); g.monke.poseArm(1, 0.05, 0.12);
-      if(!d.said && g.t > 0.8){
-        d.said = true;
-        A.robotSyllables(9, g.em, { base:60, vol:0.45, gap:0.33, rasp:false });
-        sayNear(g, 'I just want to be heard. I am not P B B V. I am J 3 V U.', { pitch:0.01, rate:0.75 });
-        C.caption('"I JUST WANT TO BE HEARD. I AM NOT PBBV. I AM J3VU."', GHOST_DEFS.j3vu.ui, 5);
-      }
-      if(!d.sang && g.t > 6.5){ d.sang = true; g.song = A.makeSong('rabbit', g.em, { pitch:0.6, vol:0.5, warble:0.6 }); }
-      if(g.song) g.song.tick();
-      // blinks closer... twice
-      if((d.blinks === 0 && g.t > 10) || (d.blinks === 1 && g.t > 13.5)){
-        d.blinks++;
-        const dist = Math.hypot(p.x-g.x, p.z-g.z);
-        if(dist > 10){ const k = 0.4; g.x += (p.x-g.x)*k; g.z += (p.z-g.z)*k; }
-        A.glitch(g.em); C.glitchScreen(0.25);
-        C.player.sanity -= 4;
-      }
-      if(g.t > 17){
-        if(C.player.sanity < 45 && Math.random() < 0.45 && D.huntCooldown <= 0){ stopSounds(g); g.state = 'off'; startHunt('j3vu'); return; }
-        vanish(g); return;
-      }
-    }
-    place(g);
-  }
-
-  function updateEcho(g, dt, t){
-    g.t += dt;
-    if(g.state === 'mirror'){
-      const p = P(), yaw = C.camYaw();
-      // stays right behind you, waving
-      g.x += (p.x + Math.sin(yaw)*1.6 - g.x)*Math.min(1, dt*3);
-      g.z += (p.z + Math.cos(yaw)*1.6 - g.z)*Math.min(1, dt*3);
-      g.y = 0.9; facePlayer(g, 1);
-      g.monke.poseArm(1, -2.4 + Math.sin(t*6)*0.4, 0.4);
-      if(g.t > 9 || !C.nearMirror()) vanish(g);
-    } else if(g.state === 'runby'){
-      g.x += g.data.vx*dt; g.z += g.data.vz*dt;
-      g.yaw = Math.atan2(g.data.vx, g.data.vz);
-      g.monke.walkCycle(t*14, 1.1);
-      if(g.t > 3.6){ g.monke.group.traverse(o => o.layers.set(2)); vanish(g); return; }
-    }
-    if(g.song) g.song.tick();
-    place(g);
+    l.t += dt;
+    moveToward(l, p.x, p.y, p.z, 5.6, dt);
+    facePlayer(l, 1); l.monke.walkCycle(l.t*12, 1);
+    place(l);
+    if(Math.random() < dt*2) A.sfx.bones(l.em);
+    if(dist3(l) < 1.1 && p.invuln <= 0){ C.onCatch(l); return; }
+    if(l.t > 12){ lucyOff(); }
   }
 
   // ============================================================
   //  main update
   // ============================================================
   D.update = (dt, t) => {
-    const p = P();
-    const tapes = C.collected();
+    const p = P(), g = D.g, dif = diff();
+    const inRoom = D.inGhostRoom(p.x, p.y, p.z);
+    const inSt = inStump(p.x, p.z) && p.y < L.stump.h;
 
-    // sanity drain (Phasmophobia)
-    let drain = 0.22 + tapes*0.015;
-    for(const g of Object.values(ghosts)){
-      if(g.state === 'off') continue;
-      if(g.state === 'hunt') drain += 0.8;
-      else if(g.state !== 'mirror' && distToPlayer(g) < 30 && C.isLooking(g.x, g.y, g.z, 0.6)) drain += 1.4;
+    // sanity
+    let drain = dif.sanityDrain * (inRoom ? 1.6 : inSt ? 0.4 : 1);
+    if(D.hunting) drain += 0.6;
+    p.sanity = clamp(p.sanity - drain*dt, 0, 100);
+
+    // awareness — the ghost is learning who you are
+    const rate = 100/(dif.awareMin*60) * (1 + (100-p.sanity)/120) * (inRoom ? 1.5 : 1);
+    if(!D.final) awarenessBump(rate*dt);
+    for(const ms of [34, 67, 90]){
+      if(D.awareness >= ms && !D.milestones.has(ms)){
+        D.milestones.add(ms);
+        const nm = C.playerName();
+        A.speak(nm + '...', { pitch:0.01, rate:0.5, volume:0.7 });
+        A.robotSyllables(2, null, { base:60, vol:0.25, gap:0.5, rasp:true });
+        C.caption(`Something whispered your name: "${nm}..."`, '#ff8080', 3.5);
+        p.sanity -= 6;
+      }
     }
-    p.sanity = Math.max(0, Math.min(100, p.sanity - drain*dt));
+    if(D.awareness >= 100 && !D.final){
+      D.final = true;
+      C.caption('IT KNOWS YOUR NAME. THE FINAL HUNT HAS BEGUN. GET TO THE MIRROR.', '#ff3030', 6);
+      if(D.hunting){ g.data.dur = 1e9; } else { D.warning = 0.01; }
+    }
 
     // timers
     D.huntCooldown -= dt;
-    if(D.sirenT > 0){ D.sirenT -= dt; if(D.sirenSong) D.sirenSong.tick(); if(D.sirenT <= 0) stopSiren(); }
+    for(const s of D.emfSpots) s.t -= dt;
+    D.emfSpots = D.emfSpots.filter(s => s.t > 0);
+    if(D.leaderGlitch > 0){ D.leaderGlitch -= dt; if(D.leaderGlitch <= 0) C.onLeaderGlitch(false, false); }
+    if(D.sirenBroadcast > 0){
+      D.sirenBroadcast -= dt;
+      if(D.sirenSong) D.sirenSong.tick();
+      if(D.sirenBroadcast <= 0){ D.sirenActive = false; if(D.sirenSong){ D.sirenSong.stop(); D.sirenSong = null; } }
+    }
 
-    // hunt warning countdown
+    // hunt warning → hunt
     if(D.warning > 0){
       D.warning -= dt;
-      if(D.warning <= 0){ D.warning = 0; startHunt(D.warnId); }
+      if(D.warning <= 0){ D.warning = 0; startHunt(); }
     }
 
-    // LUCY — the one "official" ghost: stand still too long and she comes running
-    if(!D.lucyAnchor || Math.hypot(p.x-D.lucyAnchor.x, p.z-D.lucyAnchor.z) > 3.5){
-      D.lucyAnchor = { x:p.x, z:p.z }; D.lucyIdle = 0;
-    } else if(!C.inSafeUI()) {
-      D.lucyIdle += dt;
-    }
-    if(D.lucyIdle > 32 && !D.hunting && !D.warning){
-      D.lucyIdle = 0;
-      const g = ghosts.lucy, s = spotAround(28);
-      spawn(g, 'hunt', s.x, 0.9, s.z);
-      D.hunting = g;
-      g.data = { dur:14, lastX:p.x, lastY:p.y, lastZ:p.z, losT:0, blinkT:99, sayT:99, stepAcc:0 };
-      A.sfx.drone(g.em, 5); A.sfx.bones(g.em);
-      C.caption('*bones clattering* — you stood still too long. LUCY is coming.', GHOST_DEFS.lucy.ui, 4);
-    }
-
-    // event roll
-    if(!D.hunting && !D.warning && !anyActive()){
-      D.eventTimer -= dt;
-      if(D.eventTimer <= 0){
-        D.eventTimer = Math.max(8, rand(15, 27) - tapes*1.3);
-        const huntChance = (p.sanity < 50 && D.huntCooldown <= 0) ? 0.22 + (50 - p.sanity)/90 + tapes*0.03 : 0;
+    if(g.mode === 'hunt'){ updateHunt(dt, t); }
+    else {
+      // invisible roaming
+      g.wanderT -= dt;
+      if(g.wanderT <= 0){
+        g.wanderT = rand(4, 9);
         const r = Math.random();
-        if(r < huntChance){
-          beginHuntWarning(pick(['daisy', 'pbbv', 'j3vu', tapes >= 4 ? 'pbbv' : 'daisy']));
-        } else {
-          const ev = pick(['daisy', 'pbbv', 'j3vu', 'echo', 'siren', 'siren', 'behind']);
-          if(ev === 'siren') sirenBroadcast(pick(['daisy', 'j3vu', 'pbbv']));
-          else if(ev === 'behind') behindYou();
-          else manifest[ev]();
+        if(r < 0.12 + D.awareness/400){ const a = L.areaAt(p.x, p.y, p.z); g.wander = { x:p.x + rand(-6, 6), y:Math.max(0.95, p.y), z:p.z + rand(-6, 6) }; if(a.id === 'stump') g.wander = roomPoint(); }
+        else if(r < 0.2) { const a = pick(L.areas); g.wander = { x:a.x, y:a.y + 0.45, z:a.z }; }
+        else g.wander = roomPoint();
+      }
+      if(g.mode === 'roam') moveToward(g, g.wander.x, g.wander.y, g.wander.z, 1.3, dt);
+      if(g.mode === 'manifest') updateManifest(dt, t);
+
+      if(!D.warning){
+        const activity = 1 + D.awareness/50;
+        D.interactT -= dt*activity;
+        if(D.interactT <= 0){ D.interactT = rand(6, 13); interact(); }
+
+        D.manifestT -= dt*activity;
+        if(D.manifestT <= 0 && g.mode === 'roam'){
+          D.manifestT = rand(35, 65);
+          const close = Math.hypot(p.x-g.x, p.z-g.z) < 32 || D.typeId === 'statue' || D.typeId === 'run' || (D.typeId === 'echo' && C.nearMirror());
+          if(close && !inSt || (D.typeId === 'echo' && C.nearMirror())) startManifest();
+        }
+        if(has('leader')){
+          D.leaderT -= dt;
+          if(D.leaderT <= 0){ D.leaderT = rand(35, 70); if(Math.random() < 0.6){ D.leaderGlitch = 24; C.onLeaderGlitch(true, D.typeId === 'pbbv'); } }
+        }
+        if(has('siren')){
+          D.sirenT -= dt;
+          if(D.sirenT <= 0){ D.sirenT = rand(40, 75); if(Math.random() < 0.6) sirenBroadcast(); }
+        }
+        // random ghost events: taps / whispers behind you
+        D.eventT -= dt*activity;
+        if(D.eventT <= 0){
+          D.eventT = rand(45, 80);
+          const s = spotBehind(2.8);
+          const em = A.makeEmitter(2, 1.2); em.setPos(s.x, p.y, s.z);
+          for(let i = 0; i < 3; i++) A.noise(0.1, { vol:0.5, freq:600, q:0.8, type:'lowpass', em, delay:i*0.35 });
+          if(D.typeId === 'banshee') setTimeout(() => A.speak(C.playerName(), { pitch:1.6, rate:0.6, volume:0.35 }), 1100);
+          else A.robotSyllables(2, em, { base:68, vol:0.22, gap:0.5 });
+          setTimeout(() => em.dispose(), 3500);
+          C.caption('...something right behind you.', '#ddd', 2.5);
+          p.sanity -= 4;
+        }
+        // hunts
+        D.huntCheckT -= dt;
+        if(D.huntCheckT <= 0){
+          D.huntCheckT = 1;
+          const thr = D.type.huntSanity + dif.huntBonus;
+          if(!D.hunting && D.huntCooldown <= 0 && p.sanity < thr && Math.random() < 0.05 + (thr - p.sanity)/350) beginWarning();
         }
       }
     }
+    updateLucy(dt);
 
-    // echo can appear in the mirror any time you're near it (rarely)
-    if(ghosts.echo.state === 'off' && C.nearMirror() && Math.random() < dt*0.03 && !D.hunting) manifest.echo();
-
-    for(const g of Object.values(ghosts)){
-      if(g.state === 'off') continue;
-      if(g.state === 'hunt') updateHunt(g, dt, t);
-      else if(g.id === 'echo') updateEcho(g, dt, t);
-      else updateManifest(g, dt, t);
-      if(g.state !== 'off' && g.monke.tag) g.monke.tag.visible = true;
-    }
-
-    // atmosphere
-    D.dreadTarget = D.hunting ? 1 : D.warning ? 0.75 : anyActive() ? 0.18 : 0;
-
-    // heartbeat when something is close
+    // atmosphere + heartbeat
+    D.dreadTarget = D.hunting ? 1 : D.warning ? 0.75 : D.final ? 0.6 : g.mode === 'manifest' ? 0.25 : Math.min(0.2, D.awareness/400);
     let nearest = 99;
-    for(const g of Object.values(ghosts)) if(g.state !== 'off' && g.state !== 'mirror') nearest = Math.min(nearest, distToPlayer(g));
+    if(g.mode !== 'roam') nearest = dist3(g);
+    if(D.lucy.state !== 'off') nearest = Math.min(nearest, dist3(D.lucy));
     D.nearest = nearest;
     D.heartT -= dt;
     const inten = Math.max(0, 1 - nearest/22);
     if(inten > 0.05 && D.heartT <= 0){ A.sfx.heartbeat(inten); D.heartT = 1.1 - inten*0.6; }
   };
 
-  D.roster = () => {
-    const list = [];
-    for(const g of Object.values(ghosts)){
-      if(g.state === 'off' || g.state === 'mirror') continue;
-      list.push(g);
-    }
-    return list;
+  D.stopAll = () => {
+    if(D.g){ stopSong(D.g); show(D.g, false); }
+    if(D.sirenSong){ D.sirenSong.stop(); D.sirenSong = null; }
+    lucyOff(); D.hunting = false; D.warning = 0;
   };
-  D.pbbvPresent = () => ghosts.pbbv.state !== 'off';
-  D.endHunt = (g) => vanish(g);
-  D.reset = () => {
-    for(const g of Object.values(ghosts)){ stopSounds(g); g.state = 'off'; show(g, false); g.monke.group.scale.setScalar(1); }
-    stopSiren();
-    D.hunting = null; D.warning = 0; D.eventTimer = 22; D.huntCooldown = 40; D.lucyAnchor = null; D.lucyIdle = 0;
-  };
-  D.anyActive = anyActive;
-  D.manifest = manifest;   // exposed for testing
+  // test hooks
+  D._startManifest = () => startManifest();
+  D._beginWarning = () => beginWarning();
+  D._interact = () => interact();
   return D;
 }

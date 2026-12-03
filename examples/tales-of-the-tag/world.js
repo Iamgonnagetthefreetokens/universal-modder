@@ -613,5 +613,22 @@ export function buildWorld(scene){
     sun.target.position.set(x, 0, z);
   }
 
+  // ---------- named areas (one becomes the ghost's favorite room) ----------
+  L.areas = [
+    { id:'gazebo',    name:'THE GAZEBO',      x:G.x,  y:0.5, z:G.z,  r:7.5 },
+    { id:'treehouse', name:'THE TREEHOUSE',   x:T.x,  y:T.deckY+0.5, z:T.z, r:8.5 },
+    { id:'bridge',    name:'THE BRIDGE',      x:13.5, y:P.deckY+0.5, z:-12, r:8.5 },
+    { id:'siren',     name:'SIREN CLEARING',  x:SI.x, y:0.5, z:SI.z, r:7.5 },
+    { id:'tutorial',  name:'THE TUTORIAL',    x:-44,  y:0.5, z:0,    r:9.5 },
+    { id:'log',       name:'THE FALLEN LOG',  x:LOG.x, y:0.5, z:LOG.z, r:7.5 },
+    { id:'rocks',     name:'THE NORTH ROCKS', x:1,    y:0.5, z:-44,  r:9 },
+  ];
+  L.inArea = (a, x, y, z) => Math.hypot(x-a.x, z-a.z) < a.r && Math.abs(y-a.y) < (a.y > 3 ? 4.5 : 5.5);
+  L.areaAt = (x, y, z) => {
+    if(Math.hypot(x-S.x, z-S.z) < S.rIn && y < S.h) return { id:'stump', name:'THE STUMP' };
+    for(const a of L.areas) if(L.inArea(a, x, y, z)) return a;
+    return { id:'forest', name:'THE FOREST' };
+  };
+
   return { landmarks:L, tapeSpots, bananaSpots, setDread, update, followSun, drawLeaderboard, drawScreen, sun, hemi };
 }

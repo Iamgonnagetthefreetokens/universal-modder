@@ -6,7 +6,9 @@ import * as PH from './physics.js';
 import * as A from './audio.js';
 import { buildWorld } from './world.js';
 import { makeMonke, buildHandMesh, gtColor, furTex } from './monke.js';
-import { createDirector, GHOST_DEFS } from './ghosts.js';
+import { createDirector } from './ghosts.js';
+import { GHOST_TYPES, GHOST_IDS, EVIDENCE, EV, DIFFICULTY } from './ghostdata.js';
+import { createEquipment, ITEMS } from './equipment.js';
 import { TAPES } from './lore.js';
 
 const $ = id => document.getElementById(id);
@@ -258,17 +260,22 @@ function glitchScreen(d){ glitchT = Math.max(glitchT, d); }
 const ROOM = 'GHOST';
 function redrawLeaderboard(){
   const me = { name:player.name, color:'#'+gtColor(...player.code).getHexString() };
-  let entries;
-  if(director.pbbvPresent()) entries = [{ name:'PBBV', color:'#e98a74' }];   // folklore: PBBV erases the leaderboard
-  else entries = [me, ...director.roster().map(g => ({ name:g.def.name, color:g.def.ui }))];
-  world.drawLeaderboard(ROOM, entries, director.pbbvPresent());
+  let entries = [me];
+  if(lbGlitch){
+    // an unknown, garbled name joins — PBBV erases everyone else
+    const garble = () => Array.from({ length:4 + Math.floor(Math.random()*4) }, () => '#?@!%&*0123456789ABCDEFGHJKMNPQRSTVWXZ'[Math.floor(Math.random()*37)]).join('');
+    const ghostEntry = { name:garble(), color:['#000', '#fff', '#f00', '#0f0', '#f0f'][Math.floor(Math.random()*5)] };
+    entries = lbGlitch === 'pbbv' ? [ghostEntry] : [me, ghostEntry];
+  }
+  world.drawLeaderboard(ROOM, entries, !!lbGlitch);
 }
 function redrawScreen(){
-  world.drawScreen(['GORILLA OS v1.0', `NAME: ${player.name}`, `COLOR: ${player.code.join(' ')}`, `ROOM: ${ROOM}`, `TAPES: ${collected}/8`, '[E] USE COMPUTER']);
+  world.drawScreen(['GORILLA OS v1.0', `NAME: ${player.name}`, `COLOR: ${player.code.join(' ')}`, `ROOM: ${ROOM}`, `CONTRACT: ${DIFFICULTY[difficulty].name}`, `GUESS: ${guess ? GHOST_TYPES[guess].name : '---'}`, '[E] USE COMPUTER']);
 }
 
 // ---------- state ----------
-let state = 'menu';   // menu | play | tape | computer | paused | jumpscare | grabbed | end
+let state = 'menu';   // menu | play | journal | tape | computer | paused | jumpscare | grabbed | end
+let difficulty = 'intermediate', guess = null, lbGlitch = false, evidenceMarks = {}, evidenceLog = [], lastArea = '';
 let collected = 0, startTime = 0, T = 0, sirenMuted = false, seenArmHint = false;
 let jsGhost = null, jsT = 0, grabT = 0, grabFrom = 0, dread = 0, landDip = 0;
 const keys = {};
@@ -287,17 +294,50 @@ const director = createDirector({
   },
   los: (x, y, z) => PH.losClear(x, y, z, player.x, player.y+EYE, player.z),
   caption, glitchScreen,
-  rosterChanged: () => redrawLeaderboard(),
   onCatch: (g) => onCaught(g),
   sirenMuted: () => sirenMuted,
   nearMirror: () => Math.hypot(player.x-M.x, player.z-M.z) < 6.5 && player.y < 3,
   inSafeUI: () => state !== 'play',
-  collected: () => collected,
+  difficulty: () => DIFFICULTY[difficulty],
+  playerName: () => player.name,
+  setOrbs: (room) => equip.setOrbs(room),
+  addPrint: (hit) => equip.addPrint(hit),
+  deviceActive: () => equip.deviceActive(),
+  onLeaderGlitch(on, pbbv){
+    lbGlitch = on ? (pbbv ? 'pbbv' : true) : false;
+    redrawLeaderboard();
+    if(on){
+      // a lobby "join" bloop from the stump
+      const em = A.makeEmitter(6, 0.8); em.setPos(L.stump.x, 2, L.stump.z);
+      A.tone(523, 0.08, { type:'triangle', vol:0.3, em }); A.tone(784, 0.12, { type:'triangle', vol:0.3, em, delay:0.08 });
+      setTimeout(() => em.dispose(), 1500);
+    }
+  },
 });
+const equip = createEquipment({
+  scene, camera, director, get player(){ return player; }, caption,
+  setNightVision(on){ $('nightvis').classList.toggle('hidden', !on); canvas.style.filter = on ? 'grayscale(1) sepia(1) hue-rotate(60deg) saturate(2.2) brightness(1.15) contrast(1.1)' : ''; nightVision = on; },
+  onEvidence: (id, msg) => evidenceFound(id, msg),
+  breath(){ if(captionT > 0) return false; caption('*you can see your breath — it\'s freezing here*', '#cfe8ff', 2.2); return true; },
+});
+let nightVision = false;
+function evidenceFound(id, msg){
+  if(!evidenceLog.includes(id)) evidenceLog.push(id);
+  if(difficulty === 'amateur' && evidenceMarks[id] !== 1){
+    evidenceMarks[id] = 1;
+    caption(msg + '  (logged in your journal — J)', '#9dffb0', 4);
+  } else {
+    caption(msg + '  Mark it in your journal [J].', '#9dffb0', 4);
+  }
+  A.tone(880, 0.1, { type:'triangle', vol:0.15 }); A.tone(1320, 0.18, { type:'triangle', vol:0.12, delay:0.1 });
+  renderJournal();
+}
 
 function resetGame(){
   Object.assign(player, { x:L.stump.x-1, y:R_BODY+0.05, z:L.stump.z-1.5, vx:0, vy:0, vz:0, yaw:0, pitch:0,
-    stamina:1, charge:0, crouch:0, invuln:3, sanity:100, lives:3, armVx:0, armVy:0, armVz:0 });
+    stamina:1, charge:0, crouch:0, invuln:3, sanity:100, lives:DIFFICULTY[difficulty].lives, armVx:0, armVy:0, armVz:0 });
+  guess = null; lbGlitch = false; evidenceMarks = {}; evidenceLog = []; lastArea = '';
+  equip.reset();
   for(const h of hands){ h.held = false; h.anchored = false; h.planted = false; }
   collected = 0; sirenMuted = false; jsGhost = null; dread = 0;
   L.sirenButton.mesh.material = L.sirenButton.mesh.material.clone();
@@ -311,8 +351,9 @@ function resetGame(){
   });
   for(const b of bananas) scene.remove(b.mesh);
   bananas = world.bananaSpots.map(s => { const m = makeBanana(); m.position.set(s.x, s.y, s.z); scene.add(m); return { ...s, mesh:m, taken:false }; });
-  director.reset();
+  director.reset(window.__forceGhost || null);
   startTime = performance.now();
+  renderJournal();
   redrawLeaderboard(); redrawScreen();
   updateHUD();
 }
@@ -325,15 +366,21 @@ document.addEventListener('pointerlockchange', () => {
 });
 $('pause').addEventListener('click', () => { $('pause').classList.add('hidden'); state = 'play'; A.initAudio(); tryLock(); });
 $('startBtn').addEventListener('click', startGame);
+document.querySelectorAll('.diff').forEach(b => b.addEventListener('click', () => {
+  difficulty = b.dataset.d;
+  document.querySelectorAll('.diff').forEach(x => x.classList.toggle('on', x === b));
+  A.initAudio(); A.sfx.beepUI();
+}));
 $('retryBtn').addEventListener('click', startGame);
 function startGame(){
   A.initAudio();
   ['menu','end','pause'].forEach(id => $(id).classList.add('hidden'));
   $('hud').classList.remove('hidden');
   resetGame();
+  showHotbar();
   state = 'play';
   tryLock();
-  caption('You spawned in the stump. Find the 8 tapes. Hold LEFT or RIGHT mouse to grab the ground and drag down to push yourself.', '#fff', 7);
+  caption('A ghost is haunting this lobby. Grab your gear (1-5), find 3 evidences, mark the ghost in your journal (J), then leave through the MIRROR.', '#fff', 8);
 }
 
 canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -370,6 +417,7 @@ document.addEventListener('mousemove', e => {
 window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if(state === 'computer'){ computerKey(e); return; }
+  if(state === 'journal'){ if(k === 'j' || k === 'escape' || k === 'tab'){ e.preventDefault(); closeJournal(); } return; }
   if(state === 'tape' && (k === 'e' || k === 'enter' || k === 'escape' || k === ' ')){ e.preventDefault(); closeTape(); return; }
   keys[k] = true;
   if(k === ' ') e.preventDefault();
@@ -377,6 +425,10 @@ window.addEventListener('keydown', e => {
   if(k === 'q' && !e.repeat) grab(-1);
   if(k === 'r' && !e.repeat) grab(1);
   if(k === 'e' && !e.repeat) interact();
+  if(k >= '1' && k <= '5' && !e.repeat){ equip.select(ITEMS[+k-1].id); showHotbar(); }
+  if(k === '0' && !e.repeat){ equip.select(null); showHotbar(); }
+  if(k === 'f' && !e.repeat) equip.use();
+  if(k === 'j' && !e.repeat){ openJournal(); return; }
   if(k === 'm'){ A.setMuted(!A.isMuted()); $('muteTag').textContent = A.isMuted() ? 'SOUND OFF [M]' : 'SOUND ON [M]'; }
 });
 window.addEventListener('keyup', e => {
@@ -402,7 +454,6 @@ function interact(){
     L.sirenButton.mesh.material.color.setHex(sirenMuted ? 0x3a3a3a : 0xc8241c);
     A.sfx.click();
     caption(sirenMuted ? 'You muted the siren.' : 'You unmuted the siren.', '#fff', 2);
-    director.onSirenMuteChanged(sirenMuted);
   }
 }
 
@@ -424,8 +475,8 @@ function closeTape(){
   $('tape').classList.add('hidden');
   state = 'play';
   if(collected === 8){
-    caption('ALL TAPES FOUND. The mirror in the stump is open. Go back and walk through it.', '#d7b4ff', 7);
-    director.forceHunt('daisy');   // they won't let you leave easily
+    caption('ALL 8 TAPES FOUND. You know every story now. (+bonus)', '#d7b4ff', 5);
+    player.sanity = Math.min(100, player.sanity + 25);
   }
 }
 
@@ -446,7 +497,8 @@ function drawComputer(){
     `${compSel===2?'>':' '} GREEN: ${'■'.repeat(player.code[1])}${'□'.repeat(9-player.code[1])} ${player.code[1]}`,
     `${compSel===3?'>':' '} BLUE:  ${'■'.repeat(player.code[2])}${'□'.repeat(9-player.code[2])} ${player.code[2]}`,
     `${compSel===4?'>':' '} [ DONE ]`, '',
-    `ROOM: ${ROOM}    MAP: FOREST    TAPES: ${collected}/8`, '',
+    `ROOM: ${ROOM}    MAP: FOREST    TAPES: ${collected}/8`,
+    `CONTRACT: ${DIFFICULTY[difficulty].name}    GHOST GUESS: ${guess ? GHOST_TYPES[guess].name : '--- (journal: J)'}`, '',
     'UP/DOWN select · LEFT/RIGHT or 0-9 change color',
     'type to edit name · ENTER on DONE / ESC to leave',
   ];
@@ -483,11 +535,10 @@ function closeComputer(){
   $('computer').classList.add('hidden');
   state = 'play'; tryLock();
   const n = player.name.toUpperCase();
-  const ghostId = Object.keys(GHOST_DEFS).find(id => GHOST_DEFS[id].name === n && id !== 'echo' && id !== 'lucy');
-  if(ghostId){
-    caption(`You shouldn't have used that name.`, '#ff4040', 4);
-    player.sanity = Math.min(player.sanity, 40);
-    setTimeout(() => director.forceHunt(ghostId), 2500);
+  if(GHOST_IDS.some(id => GHOST_TYPES[id].name.replace(' ', '') === n)){
+    caption(`You shouldn't have used that name. Something noticed.`, '#ff4040', 4);
+    player.sanity = Math.min(player.sanity, 45);
+    director.awareness = Math.min(99, director.awareness + 15);
   }
   const c = player.code.join('');
   if(c === '969' || c === '090'){ caption('That color code... it belongs to someone else.', '#ff9ee8', 4); player.sanity -= 10; }
@@ -692,10 +743,13 @@ function onCaught(g){
     A.sfx.bones(null); A.sfx.sting();
     caption('LUCY GRABBED YOU', '#f3ead2', 3);
   } else {
+    if(state === 'journal') closeJournal(true);
     state = 'jumpscare'; jsT = 0; jsGhost = g;
     A.sfx.scream(); A.stopSpeech();
+    if(g.monke.setSilhouette) g.monke.setSilhouette(false);   // you see its true face
     $('flash').style.opacity = '0.75';
-    if(g.id === 'daisy') caption('She put her hand on your neck.', '#ff9ee8', 3);
+    const lines = { daisy:'She put her hand on your neck.', banshee:'Her scream is the last thing you hear.', warning:'THIS IS NOT A TEST.', statue:'You blinked.', run:'You didn\'t run fast enough.', pbbv:'PBBV is here.', j3vu:'"I am not PBBV."', tiptoe:'It was right behind you the whole time.', echo:'The music box stops.' };
+    if(lines[g.id]) caption(lines[g.id], g.def.ui, 3);
   }
 }
 function afterCatch(){
@@ -706,7 +760,7 @@ function afterCatch(){
   jsGhost = null;
   $('flash').style.opacity = '0';
   updateHUD();
-  if(player.lives <= 0){ endGame(false); return; }
+  if(player.lives <= 0){ endGame('dead'); return; }
   state = 'play';
   caption(`${player.lives} ${player.lives === 1 ? 'life' : 'lives'} left. RUN.`, '#ff6060', 3);
 }
@@ -741,21 +795,104 @@ function updateGrab(dt){
   }
 }
 
-function endGame(win){
+function endGame(result){
   state = 'end';
   document.exitPointerLock?.();
-  director.reset();
+  const truth = director.typeId, T0 = GHOST_TYPES[truth];
+  director.stopAll();
+  equip.select(null);
   A.stopSpeech();
   const secs = Math.floor((performance.now()-startTime)/1000);
   const mm = String(Math.floor(secs/60)).padStart(2,'0'), ss = String(secs%60).padStart(2,'0');
-  $('endTitle').textContent = win ? 'YOU ESCAPED THROUGH THE MIRROR' : 'YOU WERE TAGGED';
-  $('endTitle').style.color = win ? '#d7b4ff' : '#ff4a4a';
-  $('endText').textContent = win
-    ? `You knew their stories, so the mirror let you through. Behind you, the leaderboard reads only ${player.name}... then it goes blank.\n\nTime: ${mm}:${ss}   Tapes: ${collected}/8   Lives left: ${player.lives}`
-    : `The lobby went quiet. When the next player spawns in the stump, there will be a new name on the leaderboard: ${player.name}.\n\nTime: ${mm}:${ss}   Tapes: ${collected}/8`;
+  const correct = result === 'escaped' && guess === truth;
+  const found = T0.evidence.filter(e => evidenceLog.includes(e)).map(e => EV[e].name).join(', ') || 'none';
+  let title, color, body;
+  if(result === 'dead'){
+    title = 'YOU WERE TAGGED'; color = '#ff4a4a';
+    body = `The ghost was ${T0.name}.\nWhen the next player spawns in the stump, there will be a new name on the leaderboard: ${player.name}.`;
+  } else if(correct){
+    title = 'GHOST IDENTIFIED'; color = '#7cf27c';
+    body = `You were right. It was ${T0.name}.\nYou slipped through the mirror before it could learn any more about you.`;
+  } else if(guess){
+    title = 'WRONG GHOST'; color = '#ffb347';
+    body = `You marked ${GHOST_TYPES[guess].name}... but it was ${T0.name}.\nThe mirror let you out. Something followed you through it.`;
+  } else {
+    title = 'CONTRACT ABANDONED'; color = '#ccc';
+    body = `You left without naming the ghost. It was ${T0.name}.`;
+  }
+  const score = correct ? Math.round(100 + player.lives*25 + collected*10 + Math.max(0, 600 - secs)/6 + (difficulty === 'professional' ? 100 : difficulty === 'intermediate' ? 50 : 0)) : 0;
+  $('endTitle').textContent = title;
+  $('endTitle').style.color = color;
+  $('endText').textContent = `${body}\n\n${T0.name} — evidence: ${T0.evidence.map(e => EV[e].name).join(' · ')}\nYou found: ${found}\n${T0.tell}\n\nTime ${mm}:${ss} · Lives ${Math.max(0, player.lives)} · Tapes ${collected}/8 · Awareness ${Math.round(director.awareness)}%${correct ? `\nSCORE: ${score}` : ''}`;
   $('end').classList.remove('hidden');
   $('hud').classList.add('hidden');
-  if(win) A.sfx.mirror();
+  $('journal').classList.add('hidden');
+  $('nightvis').classList.add('hidden');
+  if(correct || result === 'escaped') A.sfx.mirror();
+}
+
+// ---------- journal ----------
+function possibleGhosts(){
+  return GHOST_IDS.filter(id => {
+    const ev = GHOST_TYPES[id].evidence;
+    for(const e of EVIDENCE){
+      if(evidenceMarks[e.id] === 1 && !ev.includes(e.id)) return false;
+      if(evidenceMarks[e.id] === 2 && ev.includes(e.id)) return false;
+    }
+    return true;
+  });
+}
+let journalSel = null;
+function renderJournal(){
+  const evBox = $('jEvidence'), ghBox = $('jGhosts');
+  if(!evBox) return;
+  evBox.innerHTML = '';
+  for(const e of EVIDENCE){
+    const st = evidenceMarks[e.id] || 0;
+    const row = document.createElement('div');
+    row.className = 'jev s' + st;
+    row.innerHTML = `<span class="box">${st === 1 ? '✔' : st === 2 ? '✖' : ''}</span><b>${e.name}</b><small>${e.how}</small>`;
+    row.onclick = () => { evidenceMarks[e.id] = (st + 1) % 3; A.sfx.click(); renderJournal(); };
+    evBox.appendChild(row);
+  }
+  const poss = possibleGhosts();
+  ghBox.innerHTML = '';
+  for(const id of GHOST_IDS){
+    const g = GHOST_TYPES[id];
+    const card = document.createElement('div');
+    card.className = 'jghost' + (poss.includes(id) ? '' : ' out') + (guess === id ? ' picked' : '') + (journalSel === id ? ' sel' : '');
+    card.innerHTML = `<b style="color:${g.ui}">${g.name}</b><small>${g.evidence.map(e => EV[e].name).join(' · ')}</small>`;
+    card.onclick = () => { journalSel = id; guess = id; A.sfx.beepUI(); renderJournal(); redrawScreen(); };
+    ghBox.appendChild(card);
+  }
+  const sel = journalSel ? GHOST_TYPES[journalSel] : null;
+  $('jInfo').innerHTML = sel
+    ? `<b style="color:${sel.ui}">${sel.name}</b><br>${sel.lore}<br><i>${sel.tell}</i>`
+    : `${poss.length} possible ghost${poss.length === 1 ? '' : 's'}. Click evidence to cycle: unknown → ✔ found → ✖ ruled out. Click a ghost to mark your guess, then walk through the MIRROR in the stump to end the contract.`;
+  $('jGuess').textContent = guess ? `YOUR GUESS: ${GHOST_TYPES[guess].name}` : 'YOUR GUESS: ---';
+}
+function openJournal(){
+  if(state !== 'play') return;
+  state = 'journal';
+  for(const h of hands) release(h.side);
+  for(const k in keys) keys[k] = false;
+  renderJournal();
+  $('journal').classList.remove('hidden');
+  A.sfx.whoosh(0.3);
+  document.exitPointerLock?.();
+}
+function closeJournal(silent=false){
+  $('journal').classList.add('hidden');
+  if(state === 'journal'){ state = 'play'; if(!silent) tryLock(); }
+}
+$('jClose').addEventListener('click', () => closeJournal());
+
+// ---------- hotbar ----------
+function showHotbar(){
+  const hb = $('hotbar');
+  hb.innerHTML = ITEMS.map(it => `<div class="slot${equip.active === it.id ? ' on' : ''}"><span>${it.key}</span>${it.name}</div>`).join('');
+  const it = ITEMS.find(i => i.id === equip.active);
+  $('itemHint').textContent = it ? it.hint : 'Press 1-5 to take out gear';
 }
 
 // ---------- per-frame interaction checks ----------
@@ -773,22 +910,38 @@ function checkPickups(){
     caption('You ate a banana. You feel calmer. (+30 sanity)', '#f5d43a', 2.5);
   }
   // the mirror exit
-  if(collected === 8 && Math.abs(p.z-M.z) < 1.2 && p.x > M.x - 0.75 && p.y < 3){
-    endGame(true);
+  if(Math.abs(p.z-M.z) < 1.2 && p.x > M.x - 0.75 && p.y < 3){
+    if(guess || director.final) endGame('escaped');
+    else if(!p.mirrorNag || T - p.mirrorNag > 4){ p.mirrorNag = T; caption('Mark the ghost in your journal [J] before you leave.', '#d7b4ff', 3); }
   }
 }
 function prompt(){
   let txt = '';
   if(nearComputer()) txt = '[E] USE COMPUTER — change your name & color';
   else if(nearSiren()) txt = sirenMuted ? '[E] UNMUTE SIREN' : '[E] MUTE SIREN';
-  else if(collected === 8 && Math.hypot(player.x-M.x, player.z-M.z) < 4) txt = 'WALK INTO THE MIRROR';
+  else if(Math.hypot(player.x-M.x, player.z-M.z) < 4) txt = guess ? `WALK INTO THE MIRROR — leave & name ${GHOST_TYPES[guess].name}` : 'THE MIRROR — mark your ghost in the journal [J] first';
   $('prompt').textContent = txt;
   $('prompt').style.opacity = txt ? '1' : '0';
 }
 
 function updateHUD(){
   $('tapes').textContent = `TAPES ${collected}/8`;
-  $('lives').textContent = '♥'.repeat(Math.max(0, player.lives)) + '♡'.repeat(Math.max(0, 3-player.lives));
+  const maxL = DIFFICULTY[difficulty].lives;
+  $('lives').textContent = '♥'.repeat(Math.max(0, player.lives)) + '♡'.repeat(Math.max(0, maxL-player.lives));
+  const aw = Math.round(director.awareness);
+  $('awareFill').style.width = aw + '%';
+  $('awareTxt').textContent = director.final ? 'IT KNOWS YOUR NAME' : `IT IS LEARNING YOUR NAME ${aw}%`;
+  const area = L.areaAt(player.x, player.y, player.z).name;
+  $('area').textContent = area;
+  if(area !== lastArea){ lastArea = area; }
+  const dev = $('device');
+  if(equip.active){
+    dev.classList.remove('hidden');
+    const it = ITEMS.find(i => i.id === equip.active);
+    $('devName').textContent = it.name;
+    $('devRead').textContent = equip.reading;
+    $('devSub').textContent = equip.sub || '';
+  } else dev.classList.add('hidden');
   const s = Math.round(player.sanity);
   $('sanityFill').style.width = s + '%';
   $('sanityFill').style.background = s > 50 ? '#7cf27c' : s > 25 ? '#f2d84a' : '#ff4a4a';
@@ -803,7 +956,7 @@ function attract(dt){
   camera.lookAt(L.treehouse.x, 7, L.treehouse.z + 10);
 }
 // a pink monke is waiting at the gazebo on the menu screen
-const menuDaisy = makeMonke({ color:GHOST_DEFS.daisy.color, name:'DAISY09', longArms:true, tagColor:'#ffd0f6' });
+const menuDaisy = makeMonke({ color:GHOST_TYPES.daisy.color, name:'DAISY09', longArms:true, tagColor:'#ffd0f6' });
 menuDaisy.group.position.set(L.gazebo.x, 1.25, L.gazebo.z);
 scene.add(menuDaisy.group);
 
@@ -844,10 +997,10 @@ function simulate(dt){
     menuDaisy.group.rotation.y = Math.atan2(camera.position.x - L.gazebo.x, camera.position.z - L.gazebo.z);
     menuDaisy.aimArm(1, camera.position);
   } else {
-    if(state === 'play'){
-      stepPlayer(dt);
-      checkPickups();
-      if(state === 'play') director.update(dt, T);
+    if(state === 'play' || state === 'journal'){
+      if(state === 'play'){ stepPlayer(dt); checkPickups(); }
+      if(state === 'play' || state === 'journal') director.update(dt, T);
+      if(state === 'play' || state === 'journal') equip.update(dt, T, director.hunting);
       prompt();
     }
     else if(state === 'jumpscare') updateJumpscare(dt);
@@ -886,26 +1039,28 @@ function simulate(dt){
   world.update(dt, T, director.sirenActive);
   world.followSun(camera.position.x, camera.position.z);
   mirrorMat.uniforms.time.value = T;
-  mirrorMat.uniforms.glow.value += ((collected === 8 ? 1 : 0) - mirrorMat.uniforms.glow.value)*Math.min(1, dt);
+  mirrorMat.uniforms.glow.value += ((guess || director.final ? 1 : 0.15) - mirrorMat.uniforms.glow.value)*Math.min(1, dt);
   $('vignette').style.opacity = String(Math.min(1, dread*0.9 + (player.sanity < 25 && state !== 'menu' ? 0.25 : 0)));
 
   // audio listener
   if(A.ctx){
     camera.getWorldDirection(_d);
     A.setListener(camera.position.x, camera.position.y, camera.position.z, _d.x, _d.y, _d.z);
-    if(state === 'play') A.ambience(dt, dread, player.x, player.z);
+    if(state === 'play' || state === 'journal') A.ambience(dt, dread, player.x, player.z);
   }
 
   // HUD
   if(captionT > 0){ captionT -= dt; if(captionT <= 0) $('caption').style.opacity = '0'; }
   if(glitchT > 0){ glitchT -= dt; canvas.style.transform = `translate(${(Math.random()-0.5)*14}px, ${(Math.random()-0.5)*6}px)`; canvas.style.filter = Math.random() < 0.5 ? 'hue-rotate(90deg) contrast(1.6)' : 'invert(0.15)'; }
-  else if(canvas.style.transform){ canvas.style.transform = ''; canvas.style.filter = ''; }
+  else if(canvas.style.transform){ canvas.style.transform = ''; canvas.style.filter = nightVision ? 'grayscale(1) sepia(1) hue-rotate(60deg) saturate(2.2) brightness(1.15) contrast(1.1)' : ''; }
   hudT -= dt; if(hudT <= 0 && state !== 'menu'){ hudT = 0.1; updateHUD(); }
-  lbT -= dt; if(lbT <= 0 && director.pbbvPresent()){ lbT = 0.25; redrawLeaderboard(); }
+  lbT -= dt; if(lbT <= 0 && lbGlitch){ lbT = 0.3; redrawLeaderboard(); }
 }
 
 // boot
 world.setDread(0);
 redrawLeaderboard(); redrawScreen();
 requestAnimationFrame(frame);
-window.__TOTT = { player, hands, director, world, PH, get state(){ return state; }, physicsStep, grab, release, startGame, simulate };
+window.__TOTT = { player, hands, director, world, PH, equip, get state(){ return state; }, physicsStep, grab, release, startGame, simulate,
+  setDifficulty(d){ difficulty = d; }, setGuess(g){ guess = g; renderJournal(); }, get guess(){ return guess; }, evidenceMarks:() => evidenceMarks, openJournal, closeJournal, endGame, camera };
+showHotbar();

@@ -165,11 +165,18 @@ export const SONGS = {
     [76,1],[77,1],[76,1],[74,1],[79,2],[76,1],[74,1],[72,4],[74,1],[76,2],[72,1],[69,2],[72,1],[69,1],[67,4],
     [67,1],[72,2],[76,1],[74,2],[67,1],[72,2],[76,1],[74,1],[76,1],[77,1],[79,1],[76,1],[72,1],[74,2],[67,1],[72,5],[null,3],
   ]},
+  tiptoe: { bpm:132, notes:[
+    [76,1],[76,1],[77,0.5],[76,0.5],[74,1],[72,2],[null,1],
+    [79,1],[79,1],[81,0.5],[79,0.5],[77,1],[76,2],[null,1],
+    [72,0.5],[74,0.5],[76,1],[79,1],[84,2],[83,0.5],[81,0.5],[79,2],
+    [77,1],[76,1],[74,1],[72,3],[null,2],
+  ]},
+  // original creepy "chase" nursery tune (the ghosts' rabbit song in this game)
   rabbit: { bpm:150, notes:[
-    [67,1],[64,0.5],[64,0.5],[67,1],[64,0.5],[64,0.5],[67,1],[69,1],[67,2],
-    [67,0.5],[69,0.5],[71,0.5],[72,1],[71,0.5],[69,0.5],[67,1],[69,1],[67,2],
-    [72,1],[72,1],[74,1],[72,1],[71,1],[69,1],[67,2],
-    [64,0.5],[67,0.5],[69,1],[67,1],[64,1],[62,1],[60,2],[null,2],
+    [69,1],[72,0.5],[71,0.5],[69,1],[64,1],[65,0.5],[64,0.5],[62,1],[64,2],
+    [69,1],[72,0.5],[74,0.5],[76,1],[72,1],[71,0.5],[69,0.5],[68,1],[69,2],
+    [76,0.5],[74,0.5],[72,0.5],[71,0.5],[72,1],[69,1],[65,1],[64,1],[60,2],
+    [62,0.5],[64,0.5],[65,1],[64,1],[59,1],[68,1],[69,2],[null,2],
   ]},
 };
 
@@ -279,6 +286,62 @@ export function glitch(em=null){
 }
 
 // ---------- events ----------
+// ---------- Emergency Alert System (the Warning Bot) ----------
+// SAME header: three bursts of AFSK data, then the 853 + 960 Hz attention tone.
+export function eas(em=null, attentionSecs=3){
+  if(!ctx) return 0;
+  const t0 = ctx.currentTime + 0.05, baud = 520.83, bit = 1/baud;
+  const out = ctx.createGain(); out.gain.value = 0.16; out.connect(dest(em));
+  for(let burst = 0; burst < 3; burst++){
+    const o = ctx.createOscillator(); o.type = 'square';
+    const bs = t0 + burst*1.25, bits = 360;
+    for(let i = 0; i < bits; i++) o.frequency.setValueAtTime(Math.random() < 0.5 ? 2083.3 : 1562.5, bs + i*bit);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, t0); g.gain.setValueAtTime(1, bs); g.gain.setValueAtTime(0, bs + bits*bit);
+    o.connect(g); g.connect(out); o.start(bs); o.stop(bs + bits*bit + 0.02);
+  }
+  const at = t0 + 3.9;
+  for(const f of [853, 960]){
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(1.6, at+0.02);
+    g.gain.setValueAtTime(1.6, at+attentionSecs); g.gain.linearRampToValueAtTime(0, at+attentionSecs+0.05);
+    o.connect(g); g.connect(out); o.start(at); o.stop(at+attentionSecs+0.1);
+  }
+  setTimeout(() => { try{ out.disconnect(); }catch(e){} }, (4 + attentionSecs + 1)*1000);
+  return 3.9 + attentionSecs;
+}
+
+// ear-piercing, escalating Banshee scream
+export function shriek(em=null, intensity=1){
+  if(!ctx) return;
+  const t = ctx.currentTime;
+  const o = ctx.createOscillator(), o2 = ctx.createOscillator(), trem = ctx.createOscillator(), tg = ctx.createGain(), g = ctx.createGain();
+  o.type = 'sine'; o2.type = 'sawtooth';
+  o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(2600 + intensity*600, t+1.4);
+  o2.frequency.setValueAtTime(905, t); o2.frequency.exponentialRampToValueAtTime(2620 + intensity*600, t+1.4);
+  trem.frequency.value = 11; tg.gain.value = 0.35;
+  trem.connect(tg); tg.connect(g.gain);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12 + intensity*0.18, t+0.5);
+  g.gain.exponentialRampToValueAtTime(0.0001, t+1.6);
+  const sh = makeShaper(15);
+  o.connect(g); o2.connect(g); g.connect(sh); sh.connect(dest(em));
+  for(const x of [o, o2, trem]){ x.start(t); x.stop(t+1.7); }
+}
+
+// stone grinding (Statue)
+export function grind(em=null){
+  noise(0.5, { vol:0.5, freq:180, q:0.9, type:'lowpass', em, attack:0.04 });
+  tone(42, 0.5, { type:'sawtooth', vol:0.18, slide:36, em });
+}
+
+// spirit box sweep static
+export function spiritSweep(dur=1.6){
+  if(!ctx) return;
+  for(let i = 0; i < 10; i++){
+    noise(0.12, { vol:0.18, freq:600 + Math.random()*2400, q:4, delay:i*dur/10 });
+    if(Math.random() < 0.3) tone(300 + Math.random()*900, 0.06, { type:'square', vol:0.03, delay:i*dur/10 });
+  }
+}
+
 export const sfx = {
   pickup(){ tone(660, 0.12, { type:'triangle', vol:0.25 }); tone(990, 0.2, { type:'triangle', vol:0.22, delay:0.1 }); tone(1320, 0.35, { type:'sine', vol:0.18, delay:0.2 }); },
   banana(){ noise(0.12, { vol:0.3, freq:1800, q:1 }); noise(0.1, { vol:0.25, freq:1500, q:1, delay:0.15 }); tone(520, 0.2, { type:'triangle', vol:0.12, slide:780, delay:0.3 }); },

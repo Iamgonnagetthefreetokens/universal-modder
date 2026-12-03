@@ -21,7 +21,7 @@
   #stamFill { background: #8fd3ff; }
   #sanityTxt, #stamTxt { font-size: 13px; }
   #muteTag { position: absolute; top: 14px; right: 16px; font-size: 13px; opacity: .8; }
-  #help { position: absolute; bottom: 12px; right: 16px; font-size: 12px; text-align: right; opacity: .75; line-height: 1.5; }
+  #help { position: absolute; top: 36px; right: 16px; font-size: 11px; text-align: right; opacity: .7; line-height: 1.5; }
   #crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; background: #fff; border: 1px solid #000; border-radius: 50%; opacity: .8; }
   #caption { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); max-width: 80vw; text-align: center; font-size: 18px; opacity: 0; transition: opacity .4s; }
   #prompt { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-size: 16px; color: #ffe27a; opacity: 0; transition: opacity .2s; }
@@ -55,6 +55,48 @@
   #compSwatch { position: absolute; right: 24px; top: 22px; width: 64px; height: 64px; border: 3px solid #39ff5a; }
 
   #pause, #end { background: rgba(0,0,0,.75); }
+
+  /* ---------- investigation HUD ---------- */
+  #awareTxt { font-size: 12px; color: #ff8080; }
+  #awareFill { background: #ff3b3b; }
+  #area { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font-size: 15px; color: #ffe9b0; opacity: .9; }
+  #hotbar { position: absolute; bottom: 12px; left: 16px; display: flex; gap: 4px; }
+  #hotbar .slot { width: 82px; padding: 4px 4px 5px; font-size: 10px; line-height: 1.2; text-align: center; background: rgba(0,0,0,.55); border: 2px solid #000; box-shadow: inset 0 0 0 1px #555; }
+  #hotbar .slot span { display: block; font-size: 14px; color: #ffe27a; }
+  #hotbar .slot.on { background: rgba(47,174,58,.75); box-shadow: inset 0 0 0 2px #9dffb0; }
+  #itemHint { position: absolute; bottom: 62px; left: 16px; font-size: 11px; opacity: .85; }
+  #device { position: absolute; right: 16px; bottom: 74px; min-width: 210px; background: rgba(8,14,8,.82); border: 3px solid #000; box-shadow: inset 0 0 0 2px #3c5a3c; padding: 8px 12px; text-align: right; }
+  #devName { font-size: 11px; color: #9dffb0; }
+  #devRead { font-size: 24px; color: #fff; margin-top: 2px; white-space: pre; }
+  #devSub { font-size: 12px; color: #ffb0b0; margin-top: 2px; }
+  #nightvis { position: fixed; inset: 0; pointer-events: none; border: 26px solid rgba(0,0,0,.45); box-shadow: inset 0 0 120px rgba(0,0,0,.8); }
+  #nightvis::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,.12) 0 2px, transparent 2px 4px); }
+  #nightvis .rec { position: absolute; top: 16px; right: 22px; color: #ff3030; font-size: 18px; }
+
+  #journal { background: rgba(0,0,0,.55); pointer-events: auto; }
+  .jbook { width: min(980px, 96vw); max-height: 92vh; overflow: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 0; background: #e9dfc6; color: #2a2116; border: 5px solid #000; box-shadow: 0 0 0 4px #6b4a2c, 0 10px 0 #000; text-align: left; }
+  .jpage { padding: 18px 22px; }
+  .jpage + .jpage { border-left: 3px dashed #a8946b; }
+  .jbook h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: 2px; }
+  .jev { display: grid; grid-template-columns: 26px 1fr; column-gap: 8px; padding: 6px 4px; cursor: pointer; border-bottom: 1px solid #cdbf9d; }
+  .jev:hover { background: rgba(0,0,0,.06); }
+  .jev .box { grid-row: span 2; width: 22px; height: 22px; border: 3px solid #2a2116; display: flex; align-items: center; justify-content: center; font-weight: 900; }
+  .jev.s1 .box { background: #2fae3a; color: #fff; } .jev.s2 .box { background: #b33; color: #fff; } .jev.s2 b { text-decoration: line-through; opacity: .6; }
+  .jev small, .jghost small { font-size: 11px; opacity: .75; }
+  #jGhosts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .jghost { background: #2a2116; padding: 6px 8px; cursor: pointer; border: 3px solid #2a2116; font-size: 13px; color: #eee; }
+  .jghost b { display: block; text-shadow: -1px 0 #000, 1px 0 #000, 0 1px #000, 0 -1px #000; }
+  .jghost.out { opacity: .28; }
+  .jghost.picked { border-color: #ffe27a; box-shadow: 0 0 0 2px #000, 0 0 12px #ffe27a; }
+  #jInfo { margin-top: 12px; font-size: 13px; line-height: 1.5; min-height: 84px; }
+  #jGuess { margin-top: 8px; font-weight: 900; font-size: 16px; color: #7a1d1d; }
+  .jfoot { grid-column: span 2; display: flex; justify-content: space-between; align-items: center; padding: 10px 22px; border-top: 3px dashed #a8946b; font-size: 12px; }
+  .jfoot .btn { font-size: 14px; padding: 6px 18px; }
+
+  #diffs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .diff { pointer-events: auto; cursor: pointer; font: inherit; font-weight: 900; font-size: 13px; padding: 8px 14px; color: #fff; background: rgba(0,0,0,.55); border: 3px solid #000; text-transform: uppercase; }
+  .diff.on { background: #7a2fae; box-shadow: inset 0 0 0 2px #d7b4ff; }
+  .diff small { display: block; font-size: 10px; opacity: .8; font-weight: 700; }
   #endTitle { font-size: clamp(30px, 5vw, 56px); margin-bottom: 14px; }
   #endText { white-space: pre-wrap; max-width: 620px; font-size: 16px; line-height: 1.6; margin-bottom: 24px; }
 </style>
@@ -73,29 +115,44 @@
     <div class="bar"><div id="sanityFill" style="width:100%"></div></div>
     <div id="stamTxt">STAMINA</div>
     <div class="bar"><div id="stamFill" style="width:100%"></div></div>
+    <div id="awareTxt">IT IS LEARNING YOUR NAME 0%</div>
+    <div class="bar"><div id="awareFill" style="width:0%"></div></div>
   </div>
+  <div id="area" class="px">THE STUMP</div>
+  <div id="itemHint" class="px"></div>
+  <div id="hotbar" class="px"></div>
+  <div id="device" class="px hidden"><div id="devName"></div><div id="devRead"></div><div id="devSub"></div></div>
   <div id="muteTag" class="px">SOUND ON [M]</div>
   <div id="crosshair"></div>
   <div id="prompt" class="px"></div>
   <div id="caption" class="px"></div>
   <div id="help" class="px">
-    HOLD LMB / RMB (or Q / R) — GRAB · DRAG DOWN — PUSH / CLIMB · LET GO — FLING<br>
-    WASD — KNUCKLE-WALK · SHIFT — SPRINT · HOLD+RELEASE SPACE — LEAP · E — USE
+    LMB / RMB (Q / R) GRAB · DRAG DOWN PUSH / CLIMB · WASD WALK · SPACE LEAP<br>
+    1-5 GEAR · F USE GEAR · J JOURNAL · E INTERACT
   </div>
 </div>
 
+<div id="nightvis" class="hidden"><div class="rec px">● REC</div></div>
+
 <div id="menu" class="overlay">
   <h1 class="px">TALES OF<br>THE <span>TAG</span></h1>
-  <div class="sub px">You're alone in a private forest lobby. Find the 8 lost tapes, learn the ghosts' stories, and escape through the mirror in the stump.</div>
-  <button id="startBtn" class="btn">PLAY</button>
+  <div class="sub px">Something is haunting this private forest lobby. Investigate the map with your gear, gather evidence, and figure out WHICH ghost it is before it learns your name.</div>
+  <div id="diffs">
+    <button class="diff" data-d="amateur">AMATEUR<small>3 lives · evidence auto-logged</small></button>
+    <button class="diff on" data-d="intermediate">INTERMEDIATE<small>3 lives · 10 min</small></button>
+    <button class="diff" data-d="professional">PROFESSIONAL<small>2 lives · 7 min · hunts early</small></button>
+  </div>
+  <button id="startBtn" class="btn">START CONTRACT</button>
   <div class="controls px">
     <b>ARMS</b> — hold <b>LEFT / RIGHT MOUSE</b> (or <b>Q / R</b>) to grab the ground, a tree, or a wall<br>
     &nbsp;&nbsp;drag the mouse <b>DOWN</b> to shove yourself forward, or pull yourself up a tree<br>
     &nbsp;&nbsp;<b>LET GO</b> while you're moving to fling yourself<br>
     <b>WASD</b> knuckle-walk · <b>SHIFT</b> sprint · <b>SPACE</b> hold &amp; release to leap<br>
-    <b>E</b> use the computer / siren · <b>M</b> mute · <b>ESC</b> pause<br>
-    Watch your <b>SANITY</b>. When the birds go quiet and the siren screams, <b>HIDE</b>.<br>
-    Don't stand still for too long.
+    <b>1-5</b> gear: EMF · spirit box · UV light · video camera · thermometer · <b>F</b> use gear<br>
+    <b>J</b> journal: tick evidence, rule ghosts out, mark your guess · <b>E</b> computer / siren · <b>M</b> mute<br>
+    Then walk through the <b>MIRROR</b> in the stump to end the contract.<br>
+    Low <b>SANITY</b> → hunts. When the birds go quiet and the siren screams, <b>HIDE</b> (the stump is safe... mostly).<br>
+    Gear makes noise during hunts. Don't stand still for too long.
   </div>
   <div class="warn px">Headphones recommended · fan-made, not affiliated with Another Axiom</div>
 </div>
@@ -113,6 +170,14 @@
   <div class="term"><div id="compText"></div><div id="compSwatch"></div></div>
 </div>
 
+<div id="journal" class="overlay hidden">
+  <div class="jbook">
+    <div class="jpage"><h2 class="px">EVIDENCE</h2><div id="jEvidence"></div></div>
+    <div class="jpage"><h2 class="px">GHOSTS</h2><div id="jGhosts"></div><div id="jInfo"></div><div id="jGuess" class="px"></div></div>
+    <div class="jfoot"><span>Every ghost leaves exactly 3 evidences. The ghost keeps moving while you read!</span><button id="jClose" class="btn">CLOSE [J]</button></div>
+  </div>
+</div>
+
 <div id="pause" class="overlay hidden">
   <div class="px" style="font-size:42px">PAUSED</div>
   <div class="px" style="margin-top:12px">CLICK TO KEEP PLAYING</div>
@@ -121,7 +186,7 @@
 <div id="end" class="overlay hidden">
   <div id="endTitle" class="px"></div>
   <div id="endText" class="px"></div>
-  <button id="retryBtn" class="btn">PLAY AGAIN</button>
+  <button id="retryBtn" class="btn">NEW CONTRACT</button>
 </div>
 
 <script type="module" src="./game.js"></script>
