@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tales of the Tag — a Gorilla Tag ghost folktale (3D)</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; background:#05060a; overflow:hidden;
+    font-family:"Courier New", monospace; color:#cfd3e6; }
+  canvas#game3d { position:fixed; inset:0; display:block; z-index:0; }
+  .overlay { position:fixed; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; z-index:10;
+    background:radial-gradient(ellipse at center, rgba(10,8,24,.88), rgba(2,2,6,.97));
+    padding:24px; }
+  .hidden { display:none !important; }
+  h1.title { font-size:clamp(34px,7vw,72px); letter-spacing:.12em; color:#e8e6ff;
+    text-shadow:0 0 24px rgba(150,110,255,.8), 0 0 60px rgba(90,40,200,.5); margin-bottom:6px; }
+  h1.title .tag { color:#ff4d6d; text-shadow:0 0 24px rgba(255,60,100,.9); }
+  .subtitle { color:#8f94b8; letter-spacing:.3em; font-size:clamp(10px,1.6vw,14px);
+    margin-bottom:26px; text-transform:uppercase; }
+  .story { max-width:640px; color:#aab0d0; line-height:1.7; font-size:clamp(13px,1.8vw,16px);
+    margin-bottom:24px; }
+  .story b { color:#e8e6ff; }
+  .story .red { color:#ff4d6d; }
+  .btn { font-family:inherit; font-size:clamp(15px,2.2vw,20px); letter-spacing:.2em;
+    background:transparent; color:#e8e6ff; border:2px solid #7a5cff; padding:14px 42px;
+    cursor:pointer; text-transform:uppercase; transition:all .15s; }
+  .btn:hover { background:#7a5cff; color:#0a0c14; box-shadow:0 0 30px rgba(122,92,255,.7); }
+  .controls { margin-top:26px; color:#6f7494; font-size:13px; line-height:1.9; letter-spacing:.08em; }
+  .controls b { color:#c9cdf0; }
+  #tapeBox { max-width:680px; text-align:left; }
+  #tapeTitle { color:#ffd166; letter-spacing:.2em; font-size:clamp(15px,2.4vw,22px);
+    margin-bottom:16px; text-shadow:0 0 14px rgba(255,209,102,.6); }
+  #tapeBody { color:#d6d9ee; line-height:1.85; font-size:clamp(14px,2vw,17px);
+    white-space:pre-wrap; margin-bottom:26px; min-height:180px; }
+  #tapeHint { color:#6f7494; font-size:13px; letter-spacing:.15em; text-align:center; }
+  .vhs { color:#ff4d6d; letter-spacing:.4em; font-size:12px; margin-bottom:10px; }
+  #endStats { color:#aab0d0; line-height:2; margin-bottom:24px; font-size:16px; }
+  #endStats b { color:#ffd166; }
+  .flicker { animation:flick 3.2s infinite; }
+  @keyframes flick { 0%,100%{opacity:1} 92%{opacity:1} 93%{opacity:.3} 94%{opacity:1} 96%{opacity:.5} 97%{opacity:1} }
+  #muteTag { position:fixed; right:14px; bottom:12px; z-index:20; color:#565b7a;
+    font-size:12px; letter-spacing:.15em; cursor:pointer; user-select:none; }
+  #muteTag:hover { color:#c9cdf0; }
+  /* HUD */
+  #hud { position:fixed; inset:0; z-index:5; pointer-events:none; }
+  #hudBox { position:absolute; left:12px; top:12px; width:240px; padding:10px 12px;
+    background:rgba(5,6,12,.65); border:1px solid rgba(122,92,255,.5); }
+  #hudTapes { color:#ffd166; font-weight:bold; font-size:15px; }
+  #hudHearts { color:#ff4d6d; font-size:16px; margin-top:4px; }
+  #hudTime { color:#8f94b8; font-size:12px; margin-top:4px; }
+  #stamWrap { margin-top:8px; height:6px; background:rgba(255,255,255,.12); }
+  #stamBar { height:100%; width:100%; background:#7a5cff; }
+  #warn { position:absolute; top:34px; left:50%; transform:translateX(-50%);
+    color:#ff2d55; font-weight:bold; font-size:16px; letter-spacing:.1em; display:none; }
+  #minimap { position:absolute; right:12px; bottom:12px; border:1px solid rgba(122,92,255,.5);
+    background:rgba(5,6,12,.7); }
+  #crosshair { position:absolute; left:50%; top:50%; width:5px; height:5px; margin:-2.5px;
+    border-radius:50%; background:rgba(232,230,255,.7); box-shadow:0 0 6px rgba(232,230,255,.8); }
+  #flash { position:fixed; inset:0; background:radial-gradient(ellipse at center, rgba(255,0,40,.25), rgba(120,0,20,.75));
+    opacity:0; pointer-events:none; z-index:8; transition:opacity .1s; }
+</style>
+</head>
+<body>
+<div id="flash"></div>
+
+<div id="hud" class="hidden">
+  <div id="hudBox">
+    <div id="hudTapes">▶ TAPES 0/8</div>
+    <div id="hudHearts">♥♥♥</div>
+    <div id="hudTime">TIME 0.0s</div>
+    <div id="stamWrap"><div id="stamBar"></div></div>
+  </div>
+  <div id="warn"></div>
+  <canvas id="minimap" width="150" height="150"></canvas>
+  <div id="crosshair"></div>
+</div>
+
+<!-- MENU -->
+<div id="menu" class="overlay">
+  <div class="vhs">▶ REC &nbsp; 03:33 AM &nbsp; LOBBY: THE_CITY</div>
+  <h1 class="title flicker">TALES OF THE <span class="tag">TAG</span></h1>
+  <div class="subtitle">a gorilla tag ghost folktale · 3d</div>
+  <div class="story">
+    Everyone knows the stories. The girl who floats through the canyon walls.
+    The glitch that learned to <b>tag back</b>. The shadow that only moves when
+    nobody is looking. They say if you join the right lobby at <b>3:33 AM</b>,
+    the city keeps you.<br><br>
+    You are the newest player in <b>THE_CITY</b>. Find the <b>8 lost lore tapes</b>
+    scattered through the streets, learn what really happened here — and whatever
+    you do, <span class="red">don't let them tag you.</span>
+  </div>
+  <button class="btn" id="startBtn">▶ Join the Lobby</button>
+  <div class="controls">
+    <b>CLICK</b> captures your mouse &nbsp;·&nbsp; <b>WASD</b> knuckle-walk &nbsp;·&nbsp; <b>SHIFT</b> sprint<br>
+    <b>Hold SPACE</b> to crouch, release to <b>PUSH OFF</b> — launch like a real gorilla<br>
+    Your flashlight is always on. The Watcher only moves in the dark.
+  </div>
+</div>
+
+<!-- TAPE READING -->
+<div id="tapeOverlay" class="overlay hidden">
+  <div id="tapeBox">
+    <div class="vhs">▶ PLAY &nbsp; SP 0:00:00 &nbsp; <span id="tapeCount"></span></div>
+    <div id="tapeTitle"></div>
+    <div id="tapeBody"></div>
+    <div id="tapeHint">[ CLICK or press E to keep walking ]</div>
+  </div>
+</div>
+
+<!-- PAUSE -->
+<div id="pauseOverlay" class="overlay hidden">
+  <h1 class="title">PAUSED</h1>
+  <div class="subtitle">the city waits for no one</div>
+  <button class="btn" id="resumeBtn">▶ Back into the Lobby</button>
+</div>
+
+<!-- END -->
+<div id="endOverlay" class="overlay hidden">
+  <h1 class="title" id="endTitle"></h1>
+  <div class="subtitle" id="endSub"></div>
+  <div id="endStats"></div>
+  <button class="btn" id="againBtn">↻ Rejoin the Lobby</button>
+</div>
+
+<div id="muteTag">SOUND: ON [M]</div>
+
+<script type="importmap">{"imports":{"three":"./three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ============================================================
+   TALES OF THE TAG — 3D first-person Gorilla Tag ghost folktale
+   Fan-made horror exploration. Find 8 lore tapes. Survive.
+   ============================================================ */
+
+// ---------- utils ----------
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const rand = (a,b)=>a+Math.random()*(b-a);
+const TAU = Math.PI*2;
+const distXZ = (ax,az,bx,bz)=>Math.hypot(ax-bx, az-bz);
+
+// ---------- audio (all synthesized) ----------
+let AC=null, muted=false, masterGain=null;
+function initAudio(){
+  if(AC) return;
+  AC = new (window.AudioContext||window.webkitAudioContext)();
+  masterGain = AC.createGain(); masterGain.gain.value = 0.5; masterGain.connect(AC.destination);
+  const len = AC.sampleRate*2, buf = AC.createBuffer(1,len,AC.sampleRate), d = buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=Math.random()*2-1;
+  const src = AC.createBufferSource(); src.buffer=buf; src.loop=true;
+  const filt = AC.createBiquadFilter(); filt.type='bandpass'; filt.frequency.value=400; filt.Q.value=0.6;
+  const g = AC.createGain(); g.gain.value=0.05;
+  src.connect(filt).connect(g).connect(masterGain); src.start();
+  const lfo = AC.createOscillator(); lfo.frequency.value=0.13;
+  const lfoG = AC.createGain(); lfoG.gain.value=0.03;
+  lfo.connect(lfoG).connect(g.gain); lfo.start();
+}
+function beep(freq, dur, type='sine', vol=0.2, slideTo=null){
+  if(!AC||muted) return;
+  const o=AC.createOscillator(), g=AC.createGain();
+  o.type=type; o.frequency.setValueAtTime(freq, AC.currentTime);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, AC.currentTime+dur);
+  g.gain.setValueAtTime(vol, AC.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime+dur);
+  o.connect(g).connect(masterGain); o.start(); o.stop(AC.currentTime+dur);
+}
+function noiseBurst(dur=0.4, vol=0.5, freq=1200){
+  if(!AC||muted) return;
+  const len=AC.sampleRate*dur, buf=AC.createBuffer(1,len,AC.sampleRate), d=buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+  const s=AC.createBufferSource(); s.buffer=buf;
+  const f=AC.createBiquadFilter(); f.type='bandpass'; f.frequency.value=freq; f.Q.value=0.4;
+  const g=AC.createGain(); g.gain.value=vol;
+  s.connect(f).connect(g).connect(masterGain); s.start();
+}
+let heartTimer=0;
+function heartbeat(intensity){
+  if(!AC||muted||intensity<0.15) return;
+  const now=AC.currentTime;
+  if(now-heartTimer < 1.1-intensity*0.6) return;
+  heartTimer=now;
+  beep(55,0.12,'sine',0.35*intensity);
+  setTimeout(()=>beep(48,0.1,'sine',0.25*intensity),140);
+}
+const sfx = {
+  pickup(){ beep(880,0.12,'square',0.12); setTimeout(()=>beep(1320,0.18,'square',0.12),90); },
+  sting(){ noiseBurst(0.7,0.7,900); beep(220,0.6,'sawtooth',0.3,55); beep(233,0.6,'sawtooth',0.3,58); beep(110,0.8,'square',0.25,40); },
+  whisper(){ noiseBurst(0.5,0.12,2400); },
+  teleport(){ beep(1400,0.2,'sine',0.15,200); noiseBurst(0.15,0.2,3000); },
+  win(){ [523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.35,'triangle',0.2),i*140)); },
+  lose(){ [400,350,300,200].forEach((f,i)=>setTimeout(()=>beep(f,0.4,'sawtooth',0.15),i*180)); },
+};
+
+// ---------- world data (same map as the 2D version, in tiles) ----------
+const TILE3 = 3; // meters per tile
+const WORLD_W = 44*TILE3, WORLD_H = 34*TILE3; // 132 x 102 m
+const buildings = [
+  [3,3,6,5],[12,3,7,4],[23,3,8,5],[35,3,6,6],
+  [3,11,5,6],[11,10,6,5],[21,11,7,4],[32,10,5,7],[38,12,4,5],
+  [4,20,7,5],[15,20,6,6],[25,20,8,4],[36,21,5,5],
+  [8,28,6,4],[19,28,7,4],[30,28,6,4],
+  [0,0,44,1],[0,33,44,1],[0,0,1,34],[43,0,1,34],
+];
+const trees = [
+  [10,9],[19,8],[30,9],[41,9],[9,18],[17,17],[30,18],[40,19],
+  [13,25],[24,25],[33,25],[6,25],[41,25],[16,31],[26,31],
+];
+const lamps = [
+  [7,9],[16,9],[26,9],[37,9],[10,19],[20,19],[30,19],[40,20],
+  [11,27],[21,27],[31,27],[7,31],[17,31],[28,31],[38,31],
+];
+const benches = [[14,15],[24,16],[35,16],[17,24],[27,24]];
+
+function rectsCollide(x,z,r){
+  for(const [tx,ty,tw,th] of buildings){
+    const rx=tx*TILE3, rz=ty*TILE3, rw=tw*TILE3, rh=th*TILE3;
+    const cx=clamp(x,rx,rx+rw), cz=clamp(z,rz,rz+rh);
+    if(Math.hypot(x-cx,z-cz)<r) return true;
+  }
+  for(const [tx,ty] of trees){
+    if(Math.hypot(x-(tx*TILE3+1.5), z-(ty*TILE3+1.5)) < r+0.35) return true;
+  }
+  return false;
+}
+function moveEntity(e, dx, dz){
+  if(!rectsCollide(e.x+dx, e.z, e.r)) e.x+=dx;
+  if(!rectsCollide(e.x, e.z+dz, e.r)) e.z+=dz;
+}
+function nearestFree(x,z,r){
+  for(let i=0;i<40 && rectsCollide(x,z,r);i++){ x+=rand(-6,6); z+=rand(-6,6); }
+  return {x:clamp(x,2,WORLD_W-2), z:clamp(z,2,WORLD_H-2)};
+}
+function segHitsRect(x1,z1,x2,z2,rx,rz,rw,rh){
+  const dx=x2-x1, dz=z2-z1;
+  let tmin=0, tmax=1, t1, t2;
+  if(Math.abs(dx)<1e-9){ if(x1<rx||x1>rx+rw) return false; }
+  else { t1=(rx-x1)/dx; t2=(rx+rw-x1)/dx; if(t1>t2){const t=t1;t1=t2;t2=t;} tmin=Math.max(tmin,t1); tmax=Math.min(tmax,t2); if(tmin>tmax) return false; }
+  if(Math.abs(dz)<1e-9){ if(z1<rz||z1>rz+rh) return false; }
+  else { t1=(rz-z1)/dz; t2=(rz+rh-z1)/dz; if(t1>t2){const t=t1;t1=t2;t2=t;} tmin=Math.max(tmin,t1); tmax=Math.min(tmax,t2); if(tmin>tmax) return false; }
+  return true;
+}
+function losClear(x1,z1,x2,z2){
+  for(const [tx,ty,tw,th] of buildings){
+    if(segHitsRect(x1,z1,x2,z2,tx*TILE3,ty*TILE3,tw*TILE3,th*TILE3)) return false;
+  }
+  return true;
+}
+
+// ---------- lore tapes ----------
+const TAPES = [
+ { tx:6, ty:9, title:"TAPE 01 — THE CITY THAT ISN'T",
+   body:`"day 1. joined a private lobby called THE_CITY. nobody else was in it.
+the map looked... right. the buildings, the lamps, the mirror at the end
+of the street. but the skybox was wrong. it was the same sky, over and
+over, like a texture that forgot to finish.
+
+i found a tape behind the spawn point. it was still warm.
+
+whoever recorded these was here before me. the static between the words
+sounds like breathing."` },
+ { tx:20, ty:6, title:"TAPE 02 — DAISY09",
+   body:`"they say DAISY09 was a player. a kid, maybe. she joined every night
+and sat at the top of the canyon, watching the lobby load.
+
+one night the servers went down mid-game. everyone logged off except her.
+when the lobby came back up, she was still there. floating. the devs
+patched her three times. she came back three times.
+
+if you see a girl with long hair and black eyes drifting through the
+walls — don't run. she only tags the ones who run."` },
+ { tx:33, ty:7, title:"TAPE 03 — J3CU",
+   body:`"J3CU was never a player. that's the first thing you have to understand.
+
+he's a glitch with a name tag. a corrupted asset that learned to move
+like a gorilla. he doesn't walk between rooms — he blinks. one frame
+he's across the map, the next frame he's behind you, and the static
+where he stood is still humming.
+
+the old players had a rule: if the audio glitches, stop moving.
+he tags whatever is still."` },
+ { tx:13, ty:18, title:"TAPE 04 — THE WATCHER",
+   body:`"nobody named him. he has no tag. he's just tall, and black, and
+he stands at the end of the long streets where the lamps don't reach.
+
+the thing about the Watcher: he only moves when nobody is looking at
+him. not the players — the LIGHT. keep him in your flashlight and he
+can't take a single step. look away for one second and he's closer.
+
+he is always closer."` },
+ { tx:19, ty:18, title:"TAPE 05 — THE MIRROR",
+   body:`"there's a mirror at the north end of the city. in the real game it's
+just a spawn point. here it's different.
+
+look into it long enough and you don't see the street behind you.
+you see a lobby. full of gorillas. all of them facing the mirror.
+all of them watching you watch them.
+
+the mirror is the exit. the mirror is also the door they came through.
+the tapes are the only way to make it show you the street instead."` },
+ { tx:29, ty:18, title:"TAPE 06 — TAG, YOU'RE IT",
+   body:`"the rules of the cursed game are simple, and that is the worst part.
+
+one: the ghosts can only tag you once per night. survive the jumpscare
+and you get a moment's peace. two: the tapes are scattered through
+the city, and the mirror only opens when all eight are found.
+
+three — and this is the one nobody believes until it's too late:
+when a ghost tags you, it doesn't take your health. it takes your
+place. somewhere in this city, a gorilla is wearing your name tag now.
+he's been waiting for you to stop running."` },
+ { tx:39, ty:19, title:"TAPE 07 — THE LAST LOBBY",
+   body:`"i counted the name tags on the wall of the spawn room. forty-one.
+forty-one players who joined THE_CITY and never logged off.
+
+the ghosts aren't monsters. they're the ones who stayed. DAISY09
+floats because she forgot how to land. J3CU blinks because the game
+never finished loading him. the Watcher stands at the end of the
+street because he's still waiting for his friends to come back.
+
+they're not hunting you. they're inviting you to stay."` },
+ { tx:28, ty:31, title:"TAPE 08 — TALES OF THE TAG",
+   body:`"if you're reading this, you found all eight. that means the mirror
+is open. that means the city has decided what you are.
+
+here's the truth nobody puts on the tapes: the city doesn't keep
+players. players keep the city. every ghost story ever told about
+this place was written by someone who stayed, so that someone else
+would come.
+
+so go. step through the mirror. and if, some night at 3:33 AM,
+you join a lobby called THE_CITY and the sky looks wrong —
+
+leave the tape. someone will need it."` },
+];
+
+// ---------- three.js setup ----------
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.domElement.id = 'game3d';
+document.body.appendChild(renderer.domElement);
+const canvas = renderer.domElement;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05060a);
+scene.fog = new THREE.FogExp2(0x05060a, 0.013);
+
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 600);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+
+window.addEventListener('resize', ()=>{
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// lights
+scene.add(new THREE.HemisphereLight(0x2a3350, 0x0a0c08, 0.55));
+scene.add(new THREE.AmbientLight(0x1a1c26, 0.5));
+const moonLight = new THREE.DirectionalLight(0x8fa3cc, 0.3);
+moonLight.position.set(-40, 80, -60);
+scene.add(moonLight);
+
+// flashlight (attached to camera)
+const flash = new THREE.SpotLight(0xfff0c0, 90, 45, 0.46, 0.55, 1.6);
+flash.position.set(0.15, -0.1, 0);
+camera.add(flash);
+flash.target.position.set(0, 0, -10);
+camera.add(flash.target);
+
+// ---------- canvas textures ----------
+function makeGlowTexture(){
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  const g=c.getContext('2d');
+  const gr=g.createRadialGradient(64,64,0,64,64,64);
+  gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(0.4,'rgba(255,255,255,0.35)'); gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr; g.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+}
+const glowTex = makeGlowTexture();
+
+function makeGroundTexture(){
+  const c=document.createElement('canvas'); c.width=2048; c.height=1584;
+  const g=c.getContext('2d');
+  const sx=2048/WORLD_W, sz=1584/WORLD_H;
+  g.fillStyle='#14161f'; g.fillRect(0,0,2048,1584);
+  for(let i=0;i<9000;i++){
+    g.fillStyle = Math.random()<0.5 ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.15)';
+    g.fillRect(Math.random()*2048, Math.random()*1584, 2, 2);
+  }
+  g.strokeStyle='rgba(255,209,102,0.16)'; g.lineWidth=5; g.setLineDash([26,30]);
+  g.beginPath(); g.moveTo(0,(19*TILE3+1.5)*sz); g.lineTo(2048,(19*TILE3+1.5)*sz); g.stroke();
+  g.beginPath(); g.moveTo((22*TILE3+1.5)*sx,0); g.lineTo((22*TILE3+1.5)*sx,1584); g.stroke();
+  g.setLineDash([]);
+  g.strokeStyle='rgba(200,205,230,0.05)'; g.lineWidth=10;
+  g.beginPath(); g.moveTo(0,(19*TILE3-1.5)*sz); g.lineTo(2048,(19*TILE3-1.5)*sz); g.stroke();
+  g.beginPath(); g.moveTo(0,(19*TILE3+4.5)*sz); g.lineTo(2048,(19*TILE3+4.5)*sz); g.stroke();
+  const tex=new THREE.CanvasTexture(c);
+  tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=4;
+  return tex;
+}
+function makeFacadeTextures(){
+  const c=document.createElement('canvas'); c.width=256; c.height=256;
+  const e=document.createElement('canvas'); e.width=256; e.height=256;
+  const g=c.getContext('2d'), ge=e.getContext('2d');
+  g.fillStyle='#22263a'; g.fillRect(0,0,256,256);
+  ge.fillStyle='#000'; ge.fillRect(0,0,256,256);
+  for(let r=0;r<8;r++) for(let col=0;col<6;col++){
+    const x=12+col*42, y=12+r*30, w=26, h=18;
+    const lit = Math.random()<0.28;
+    g.fillStyle = lit ? '#3a3f55' : '#0b0d16'; g.fillRect(x,y,w,h);
+    if(lit){ ge.fillStyle='#ffca66'; ge.fillRect(x,y,w,h); }
+  }
+  const t1=new THREE.CanvasTexture(c); t1.colorSpace=THREE.SRGBColorSpace;
+  const t2=new THREE.CanvasTexture(e); t2.colorSpace=THREE.SRGBColorSpace;
+  return [t1,t2];
+}
+function makeTag(text){
+  const c=document.createElement('canvas'); c.width=256; c.height=64;
+  const g=c.getContext('2d');
+  g.font='bold 34px Courier New'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillStyle='rgba(200,205,230,0.9)'; g.fillText(text,128,32);
+  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
+  sp.scale.set(1.7,0.42,1);
+  return sp;
+}
+function makeGlow(color, scale, opacity){
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex, color, transparent:true, opacity, blending:THREE.AdditiveBlending, depthWrite:false}));
+  sp.scale.set(scale,scale,1);
+  return sp;
+}
+
+// ---------- build the world ----------
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(WORLD_W, WORLD_H),
+  new THREE.MeshStandardMaterial({map:makeGroundTexture(), roughness:1})
+);
+ground.rotation.x = -Math.PI/2;
+ground.position.set(WORLD_W/2, 0, WORLD_H/2);
+scene.add(ground);
+
+const [facadeTex, facadeEmissive] = makeFacadeTextures();
+const roofMat = new THREE.MeshStandardMaterial({color:0x14161f, roughness:1});
+for(const [tx,ty,tw,th] of buildings){
+  const w=tw*TILE3, d=th*TILE3;
+  const isBorder = (tx===0||ty===0||tx+tw>=44||ty+th>=34);
+  const h = isBorder ? 4 : 7 + ((tx*7+ty*13)%5);
+  const map = facadeTex.clone(); map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.repeat.set(Math.max(1,Math.round(w/10)), Math.max(1,Math.round(h/10))); map.needsUpdate=true;
+  const emi = facadeEmissive.clone(); emi.wrapS=emi.wrapT=THREE.RepeatWrapping;
+  emi.repeat.copy(map.repeat); emi.needsUpdate=true;
+  const side = new THREE.MeshStandardMaterial({map, emissiveMap:emi, emissive:0xffffff, emissiveIntensity:0.9, roughness:0.9});
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), [side,side,roofMat,roofMat,side,side]);
+  mesh.position.set(tx*TILE3+w/2, h/2, ty*TILE3+d/2);
+  scene.add(mesh);
+}
+
+// trees
+const trunkMat = new THREE.MeshStandardMaterial({color:0x3a2a1a, roughness:1});
+const leafMat = new THREE.MeshStandardMaterial({color:0x1e3a24, roughness:1});
+for(const [tx,ty] of trees){
+  const g=new THREE.Group();
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.18,1.2,8), trunkMat); trunk.position.y=0.6;
+  const c1=new THREE.Mesh(new THREE.ConeGeometry(0.95,1.7,8), leafMat); c1.position.y=1.9;
+  const c2=new THREE.Mesh(new THREE.ConeGeometry(0.65,1.2,8), leafMat); c2.position.y=2.8;
+  g.add(trunk,c1,c2);
+  g.position.set(tx*TILE3+1.5, 0, ty*TILE3+1.5);
+  scene.add(g);
+}
+
+// lamps (emissive head + fake light cone + ground pool — no real lights, fast)
+const lampHeads=[];
+const lampHeadMat = new THREE.MeshStandardMaterial({color:0xffdc96, emissive:0xffdc96, emissiveIntensity:2.2});
+const poleMat = new THREE.MeshStandardMaterial({color:0x333844, roughness:0.8});
+for(const [tx,ty] of lamps){
+  const x=tx*TILE3+1.5, z=ty*TILE3+1.5;
+  const g=new THREE.Group();
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.07,3.4,8), poleMat); pole.position.y=1.7;
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.16,10,8), lampHeadMat.clone()); head.position.y=3.45;
+  lampHeads.push(head);
+  const cone=new THREE.Mesh(new THREE.ConeGeometry(1.7,3.4,16,1,true),
+    new THREE.MeshBasicMaterial({color:0xffdc96, transparent:true, opacity:0.045, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, depthWrite:false, fog:false}));
+  cone.position.y=1.75;
+  const pool=new THREE.Mesh(new THREE.CircleGeometry(2.3,20),
+    new THREE.MeshBasicMaterial({map:glowTex, color:0xffdc96, transparent:true, opacity:0.28, blending:THREE.AdditiveBlending, depthWrite:false, fog:false}));
+  pool.rotation.x=-Math.PI/2; pool.position.y=0.03;
+  g.add(pole,head,cone,pool);
+  g.position.set(x,0,z);
+  scene.add(g);
+}
+
+// benches
+const benchMat = new THREE.MeshStandardMaterial({color:0x4a3520, roughness:1});
+for(const [tx,ty] of benches){
+  const g=new THREE.Group();
+  const top=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.12,0.5), benchMat); top.position.y=0.45;
+  const l1=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.45,0.4), benchMat); l1.position.set(-0.6,0.22,0);
+  const l2=l1.clone(); l2.position.x=0.6;
+  g.add(top,l1,l2);
+  g.position.set(tx*TILE3+1.5, 0, ty*TILE3+1.5);
+  scene.add(g);
+}
+
+// stars + moon
+{
+  const n=900, pos=new Float32Array(n*3);
+  for(let i=0;i<n;i++){
+    const a=rand(0,TAU), e=rand(0.08,1.4), r=380;
+    pos[i*3]=Math.cos(a)*Math.cos(e)*r + WORLD_W/2;
+    pos[i*3+1]=Math.sin(e)*r;
+    pos[i*3+2]=Math.sin(a)*Math.cos(e)*r + WORLD_H/2;
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  const stars=new THREE.Points(geo, new THREE.PointsMaterial({color:0xaabbdd, size:1.6, sizeAttenuation:false, fog:false, transparent:true, opacity:0.8}));
+  scene.add(stars);
+  const moon=new THREE.Mesh(new THREE.CircleGeometry(16,24), new THREE.MeshBasicMaterial({color:0xdfe6ff, fog:false}));
+  moon.position.set(WORLD_W/2-140, 190, WORLD_H/2-260);
+  moon.lookAt(WORLD_W/2, 0, WORLD_H/2);
+  scene.add(moon);
+  const moonGlow=makeGlow(0xbfc8ff, 90, 0.35); moonGlow.position.copy(moon.position); scene.add(moonGlow);
+}
+
+// exit mirror (north end)
+const mirror = { x:22*TILE3+1.5, z:2*TILE3+1, open:false };
+{
+  const frameMat=new THREE.MeshStandardMaterial({color:0x2a2e3d, roughness:0.7});
+  const f1=new THREE.Mesh(new THREE.BoxGeometry(0.3,3.2,0.3), frameMat); f1.position.set(-1.1,1.6,0);
+  const f2=f1.clone(); f2.position.x=1.1;
+  const f3=new THREE.Mesh(new THREE.BoxGeometry(2.5,0.3,0.3), frameMat); f3.position.set(0,3.2,0);
+  mirror.plane=new THREE.Mesh(new THREE.PlaneGeometry(1.9,2.9),
+    new THREE.MeshStandardMaterial({color:0x3a3f55, emissive:0x3a3f55, emissiveIntensity:0.6, roughness:0.3, metalness:0.4}));
+  mirror.plane.position.set(0,1.5,0);
+  mirror.glow=makeGlow(0x9a7bff, 4.5, 0); mirror.glow.position.set(0,1.6,0.3);
+  mirror.light=new THREE.PointLight(0x9a7bff, 0, 20, 2); mirror.light.position.set(0,1.6,1);
+  const g=new THREE.Group();
+  g.add(f1,f2,f3,mirror.plane,mirror.glow,mirror.light);
+  g.position.set(mirror.x, 0, mirror.z);
+  scene.add(g);
+  mirror.group=g;
+}
+
+// ---------- gorilla arms (attached to camera — the GT signature) ----------
+function makeArm(side){
+  const g=new THREE.Group();
+  const mat=new THREE.MeshStandardMaterial({color:0x2b2f3a, roughness:0.9});
+  const upper=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.05,0.34,8), mat); upper.position.y=-0.17;
+  const fore=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.04,0.3,8), mat); fore.position.y=-0.45; fore.rotation.x=0.5;
+  const hand=new THREE.Mesh(new THREE.SphereGeometry(0.07,10,8), mat); hand.position.set(0,-0.58,0.12);
+  g.add(upper,fore,hand);
+  g.position.set(side*0.3, -0.38, -0.45);
+  g.rotation.x=0.6;
+  return g;
+}
+const armL=makeArm(-1), armR=makeArm(1);
+camera.add(armL, armR);
+
+// ---------- ghost models ----------
+function makeDaisy(){
+  const g=new THREE.Group();
+  const pale=new THREE.MeshStandardMaterial({color:0xe8e6ff, emissive:0xbfb8ff, emissiveIntensity:0.35, roughness:0.6});
+  const black=new THREE.MeshStandardMaterial({color:0x050508, roughness:1});
+  const body=new THREE.Mesh(new THREE.ConeGeometry(0.36,1.15,10), pale); body.position.y=0.55;
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.21,12,10), pale); head.position.y=1.32;
+  const hair=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.55,0.16), black); hair.position.set(0,1.42,-0.1);
+  const hairL=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.5,0.1), black); hairL.position.set(-0.2,1.2,0);
+  const hairR=hairL.clone(); hairR.position.x=0.2;
+  const eyeL=new THREE.Mesh(new THREE.SphereGeometry(0.035,6,6), black); eyeL.position.set(-0.07,1.36,0.19);
+  const eyeR=eyeL.clone(); eyeR.position.x=0.07;
+  const mouth=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.1,0.02), black); mouth.position.set(0,1.22,0.2);
+  g.add(body,head,hair,hairL,hairR,eyeL,eyeR,mouth);
+  const glow=makeGlow(0xbfb8ff,2.2,0.35); glow.position.y=0.8; g.add(glow);
+  const tag=makeTag('DAISY09'); tag.position.y=2.0; g.add(tag);
+  return g;
+}
+function makeJ3CU(){
+  const g=new THREE.Group();
+  const dark=new THREE.MeshStandardMaterial({color:0x1a060a, roughness:0.9, emissive:0xff4d6d, emissiveIntensity:0.12});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(0.62,1.25,0.36), dark); body.position.y=0.62;
+  const head=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.42,0.36), dark); head.position.y=1.45;
+  const eyeMat=new THREE.MeshStandardMaterial({color:0x000000, emissive:0xff4d6d, emissiveIntensity:3});
+  const eL=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.05,0.02), eyeMat); eL.position.set(-0.1,1.5,0.19);
+  const eR=eL.clone(); eR.position.x=0.1;
+  g.add(body,head,eL,eR);
+  const glow=makeGlow(0xff4d6d,1.6,0.3); glow.position.y=0.9; g.add(glow);
+  const tag=makeTag('J3CU'); tag.position.y=2.1; g.add(tag);
+  return g;
+}
+function makeWatcher(){
+  const g=new THREE.Group();
+  const black=new THREE.MeshStandardMaterial({color:0x030308, roughness:1});
+  const body=new THREE.Mesh(new THREE.CapsuleGeometry(0.34,1.5,4,10), black); body.position.y=1.15;
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.24,10,8), black); head.position.y=2.15;
+  const eyeMat=new THREE.MeshStandardMaterial({color:0x000000, emissive:0xffffff, emissiveIntensity:2.5});
+  const eL=new THREE.Mesh(new THREE.SphereGeometry(0.035,6,6), eyeMat); eL.position.set(-0.08,2.2,0.2);
+  const eR=eL.clone(); eR.position.x=0.08;
+  g.add(body,head,eL,eR);
+  g.userData.eyeMat=eyeMat;
+  const tag=makeTag('??????'); tag.position.y=2.7; g.add(tag);
+  return g;
+}
+function makeTapeMesh(){
+  const g=new THREE.Group();
+  const box=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.32,0.09),
+    new THREE.MeshStandardMaterial({color:0xffd166, emissive:0xffd166, emissiveIntensity:0.7, roughness:0.4}));
+  const label=new THREE.Mesh(new THREE.PlaneGeometry(0.4,0.2),
+    new THREE.MeshStandardMaterial({color:0x0a0c14, emissive:0x0a0c14}));
+  label.position.z=0.05;
+  const glow=makeGlow(0xffd166,1.8,0.5);
+  g.add(box,label,glow);
+  return g;
+}
+
+// ---------- entities ----------
+function makePlayer(){
+  return { x:22*TILE3+1.5, z:27*TILE3+1.5, r:0.5, vx:0, vz:0, stamina:1,
+           yaw:0, pitch:0, moving:false, invuln:0, walkPhase:0,
+           charging:false, charge:0, airborne:0, squash:0, speedNow:0 };
+}
+function makeGhosts(){
+  return [
+    { kind:'daisy', name:'DAISY09', x:10*TILE3+1.5, z:9*TILE3+1.5, r:0.5, speed:3.0, phase:0, mesh:makeDaisy() },
+    { kind:'j3cu', name:'J3CU', x:33*TILE3+1.5, z:9*TILE3+1.5, r:0.5, speed:3.8, teleTimer:3, charge:0, mesh:makeJ3CU() },
+    { kind:'watcher', name:'THE WATCHER', x:22*TILE3+1.5, z:3*TILE3+1.5, r:0.55, speed:4.3, mesh:makeWatcher() },
+  ];
+}
+let player, ghosts=[], tapes=[], lives, collected, startTime, elapsed, state='menu';
+let keys={}, spaceHeld=false, jumpscareT=0, jumpscareGhost=null, shake=0;
+
+function resetGame(){
+  // remove meshes from any previous run
+  for(const g of ghosts) scene.remove(g.mesh);
+  for(const tp of tapes) scene.remove(tp.mesh);
+  player = makePlayer();
+  ghosts = makeGhosts();
+  for(const g of ghosts) scene.add(g.mesh);
+  tapes = TAPES.map(t=>{
+    const mesh=makeTapeMesh(); scene.add(mesh);
+    return { x:t.tx*TILE3+1.5, z:t.ty*TILE3+1.5, got:false, mesh, title:t.title, body:t.body };
+  });
+  mirror.open=false;
+  mirror.plane.material.emissive.setHex(0x3a3f55);
+  mirror.plane.material.color.setHex(0x3a3f55);
+  mirror.glow.material.opacity=0; mirror.light.intensity=0;
+  lives=3; collected=0; startTime=performance.now(); elapsed=0;
+  jumpscareT=0; shake=0;
+  // safety: nothing ever starts inside a wall
+  const pf=nearestFree(player.x, player.z, player.r); player.x=pf.x; player.z=pf.z;
+  for(const g of ghosts){ const p=nearestFree(g.x, g.z, g.r); g.x=p.x; g.z=p.z; }
+  for(const tp of tapes){ const p=nearestFree(tp.x, tp.z, 0.4); tp.x=p.x; tp.z=p.z; }
+  state='play';
+}
+
+// ---------- dust particles ----------
+const dustPool=[];
+for(let i=0;i<80;i++){
+  const sp=makeGlow(0xbfb8a0, 0.5, 0); sp.visible=false; scene.add(sp);
+  dustPool.push({sp, life:0, max:1, vx:0, vy:0, vz:0});
+}
+function spawnDust(x,z,n,pow=1.2){
+  let c=0;
+  for(const d of dustPool){
+    if(d.life>0) continue;
+    d.life=d.max=rand(0.3,0.7);
+    d.sp.visible=true;
+    d.sp.position.set(x+rand(-0.2,0.2), 0.15, z+rand(-0.2,0.2));
+    const a=rand(0,TAU), s=rand(0.3,1)*pow;
+    d.vx=Math.cos(a)*s; d.vz=Math.sin(a)*s; d.vy=rand(0.2,0.8);
+    d.sp.material.opacity=0.35;
+    if(++c>=n) break;
+  }
+}
+function updateDust(dt){
+  for(const d of dustPool){
+    if(d.life<=0) continue;
+    d.life-=dt;
+    if(d.life<=0){ d.sp.visible=false; continue; }
+    d.sp.position.x+=d.vx*dt; d.sp.position.z+=d.vz*dt;
+    d.sp.position.y=Math.max(0.08, d.sp.position.y + d.vy*dt);
+    d.vy-=1.5*dt;
+    d.sp.material.opacity=0.35*(d.life/d.max);
+  }
+}
+
+// ---------- input ----------
+window.addEventListener('keydown', e=>{
+  keys[e.key.toLowerCase()]=true;
+  if(e.key===' '){ e.preventDefault(); spaceHeld=true; }
+  if(state==='tape' && (e.key.toLowerCase()==='e' || e.key==='Enter')) closeTape();
+  if(e.key.toLowerCase()==='m') toggleMute();
+});
+window.addEventListener('keyup', e=>{
+  keys[e.key.toLowerCase()]=false;
+  if(e.key===' '){ spaceHeld=false; doLaunch(); }
+});
+document.addEventListener('mousemove', e=>{
+  if(document.pointerLockElement!==canvas) return;
+  player.yaw -= e.movementX*0.0023;
+  player.pitch = clamp(player.pitch - e.movementY*0.0023, -1.35, 1.35);
+});
+function tryLock(){
+  const p=canvas.requestPointerLock();
+  if(p && p.catch) p.catch(()=>{});
+}
+document.addEventListener('pointerlockchange', ()=>{
+  const locked = document.pointerLockElement===canvas;
+  if(locked){
+    document.getElementById('pauseOverlay').classList.add('hidden');
+    if(state==='pause') state='play';
+  } else if(state==='play'){
+    state='pause';
+    document.getElementById('pauseOverlay').classList.remove('hidden');
+  }
+});
+document.addEventListener('pointerlockerror', ()=>{
+  if(state==='play'){ state='pause'; document.getElementById('pauseOverlay').classList.remove('hidden'); }
+});
+function toggleMute(){ muted=!muted; document.getElementById('muteTag').textContent = muted?'SOUND: OFF [M]':'SOUND: ON [M]'; }
+document.getElementById('muteTag').addEventListener('click', toggleMute);
+
+document.getElementById('startBtn').addEventListener('click', ()=>{
+  initAudio(); if(AC.state==='suspended') AC.resume();
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  resetGame();
+  tryLock();
+  setTimeout(()=>{ if(state==='play' && document.pointerLockElement!==canvas){ state='pause'; document.getElementById('pauseOverlay').classList.remove('hidden'); } }, 600);
+});
+document.getElementById('resumeBtn').addEventListener('click', ()=>{ tryLock(); });
+document.getElementById('againBtn').addEventListener('click', ()=>{
+  document.getElementById('endOverlay').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  resetGame();
+  tryLock();
+});
+document.getElementById('tapeOverlay').addEventListener('click', ()=>{ if(state==='tape') closeTape(); });
+
+function closeTape(){
+  document.getElementById('tapeOverlay').classList.add('hidden');
+  state='play';
+  tryLock();
+}
+function showEnd(win){
+  state = win ? 'win' : 'gameover';
+  document.exitPointerLock();
+  document.getElementById('hud').classList.add('hidden');
+  const t=elapsed.toFixed(1);
+  document.getElementById('endTitle').innerHTML = win
+    ? 'YOU ESCAPED <span class="tag">THE CITY</span>'
+    : 'TAGGED. <span class="tag">FOREVER.</span>';
+  document.getElementById('endSub').textContent = win
+    ? 'the mirror showed you the street. you stepped through.'
+    : 'somewhere in the city, a gorilla is wearing your name tag now.';
+  document.getElementById('endStats').innerHTML =
+    `Tapes recovered: <b>${collected} / ${TAPES.length}</b><br>Time in the lobby: <b>${t}s</b>`;
+  document.getElementById('endOverlay').classList.remove('hidden');
+  win ? sfx.win() : sfx.lose();
+}
+
+/* ---- push-off launch: hold SPACE to crouch, release to fly ---- */
+function doLaunch(){
+  if(state!=='play' || !player || player.airborne>0) return;
+  if(!player.charging && player.charge<=0) return;
+  const power = 7 + (player.charge/0.55)*7;
+  let wx=-Math.sin(player.yaw), wz=-Math.cos(player.yaw);
+  let ix=0, iz=0;
+  if(keys['w']) iz-=1; if(keys['s']) iz+=1; if(keys['a']) ix-=1; if(keys['d']) ix+=1;
+  if(ix||iz){
+    const il=Math.hypot(ix,iz); ix/=il; iz/=il;
+    const sin=Math.sin(player.yaw), cos=Math.cos(player.yaw);
+    wx=(-sin)*(-iz)+cos*ix; wz=(-cos)*(-iz)+(-sin)*ix;
+  }
+  player.vx=wx*power; player.vz=wz*power;
+  player.airborne=0.4+(player.charge/0.55)*0.45;
+  player.charging=false; player.charge=0; player.squash=0;
+  shake=Math.max(shake,0.25);
+  spawnDust(player.x, player.z, 16, 2.2);
+  noiseBurst(0.18, 0.25, 500);
+  beep(90, 0.15, 'sine', 0.3, 50);
+}
+
+/* ---------------- flashlight / watcher ---------------- */
+const _fwd=new THREE.Vector3(), _to=new THREE.Vector3();
+function watcherLit(g){
+  const dx=g.x-player.x, dz=g.z-player.z;
+  const d=Math.hypot(dx,dz);
+  if(d>26) return false;
+  camera.getWorldDirection(_fwd);
+  _to.set(dx,0,dz).normalize();
+  _fwd.y=0; _fwd.normalize();
+  if(_fwd.dot(_to) < Math.cos(0.5)) return false;
+  return losClear(player.x, player.z, g.x, g.z);
+}
+
+/* ---------------- update ---------------- */
+function update(dt, t){
+  elapsed=(performance.now()-startTime)/1000;
+
+  // input direction in world space
+  let ix=0, iz=0;
+  if(keys['w']) iz-=1; if(keys['s']) iz+=1; if(keys['a']) ix-=1; if(keys['d']) ix+=1;
+  const ilen=Math.hypot(ix,iz);
+  player.moving=ilen>0;
+  let wx=0, wz=0;
+  if(ilen>0){
+    ix/=ilen; iz/=ilen;
+    const sin=Math.sin(player.yaw), cos=Math.cos(player.yaw);
+    wx=(-sin)*(-iz)+cos*ix;
+    wz=(-cos)*(-iz)+(-sin)*ix;
+  }
+
+  const sprinting = keys['shift'] && player.moving && player.stamina>0.05 && !player.charging;
+  if(sprinting) player.stamina=Math.max(0, player.stamina-dt*0.32);
+  else player.stamina=Math.min(1, player.stamina+dt*0.2);
+
+  // charge the push-off
+  if(spaceHeld && player.airborne<=0){
+    player.charging=true;
+    player.charge=Math.min(0.55, player.charge+dt);
+    player.squash=Math.min(1, player.charge/0.55);
+  }
+
+  // friction: low on the ground so you COAST, slick in the air
+  const fr = player.airborne>0 ? 0.4 : (player.charging ? 9 : 2.4);
+  const f=Math.exp(-fr*dt);
+  player.vx*=f; player.vz*=f;
+
+  if(ilen>0 && !player.charging){
+    const A = player.airborne>0 ? 10 : 30;
+    player.vx+=wx*A*dt; player.vz+=wz*A*dt;
+  }
+
+  const cap = player.airborne>0 ? 14 : (sprinting ? 9 : 6);
+  const spd0=Math.hypot(player.vx, player.vz);
+  if(spd0>cap){ const s=cap/spd0; player.vx*=s; player.vz*=s; }
+
+  const steps=3;
+  for(let i=0;i<steps;i++) moveEntity(player, player.vx*dt/steps, player.vz*dt/steps);
+  player.x=clamp(player.x,1.5,WORLD_W-1.5); player.z=clamp(player.z,1.5,WORLD_H-1.5);
+  player.speedNow=Math.hypot(player.vx, player.vz);
+  player.walkPhase += dt*(4+player.speedNow*1.2);
+
+  if(player.airborne>0){
+    player.airborne-=dt;
+    if(player.airborne<=0){
+      player.airborne=0; player.squash=1; shake=Math.max(shake,0.2);
+      spawnDust(player.x, player.z, 10, 1.6);
+      noiseBurst(0.12, 0.15, 300);
+    }
+  }
+  if(player.squash>0) player.squash=Math.max(0, player.squash-dt*3);
+  if(player.speedNow>4 && player.airborne<=0 && Math.random()<dt*30){
+    spawnDust(player.x-player.vx*0.05, player.z-player.vz*0.05, 1, 0.5);
+  }
+  if(player.invuln>0) player.invuln-=dt;
+
+  // camera
+  const bob = Math.sin(player.walkPhase*2)*0.03*Math.min(1, player.speedNow/6);
+  const crouch = player.charging ? 0.25 : 0;
+  camera.position.set(player.x, 1.25+bob-crouch, player.z);
+  camera.rotation.y=player.yaw;
+  camera.rotation.x=player.pitch;
+  if(shake>0){
+    camera.position.x+=rand(-shake,shake); camera.position.y+=rand(-shake,shake);
+    shake=Math.max(0, shake-dt*1.2);
+  }
+
+  // arms: knuckle-walk pump, crouch push, launch reach
+  const pumpAmp = Math.min(1, player.speedNow/6)*0.5;
+  const pump = Math.sin(player.walkPhase);
+  if(player.charging){
+    armL.rotation.x=1.3; armR.rotation.x=1.3;
+    armL.position.y=-0.3; armR.position.y=-0.3;
+  } else if(player.airborne>0){
+    armL.rotation.x=-0.4; armR.rotation.x=-0.4;
+    armL.position.y=-0.45; armR.position.y=-0.45;
+  } else {
+    armL.rotation.x=0.6+pump*pumpAmp;
+    armR.rotation.x=0.6-pump*pumpAmp;
+    armL.position.y=-0.38+Math.abs(Math.cos(player.walkPhase))*0.04*pumpAmp;
+    armR.position.y=-0.38+Math.abs(Math.sin(player.walkPhase))*0.04*pumpAmp;
+  }
+
+  // tapes
+  for(const tp of tapes){
+    if(tp.got) continue;
+    if(distXZ(tp.x,tp.z,player.x,player.z) < 1.8){
+      tp.got=true; collected++; sfx.pickup();
+      tp.mesh.visible=false;
+      player.vx=0; player.vz=0; player.charging=false; player.charge=0;
+      state='tape';
+      document.exitPointerLock();
+      document.getElementById('tapeTitle').textContent=tp.title;
+      document.getElementById('tapeBody').textContent=tp.body;
+      document.getElementById('tapeCount').textContent=`TAPE ${collected}/${TAPES.length}`;
+      document.getElementById('tapeOverlay').classList.remove('hidden');
+      if(collected>=TAPES.length){
+        mirror.open=true;
+        mirror.plane.material.emissive.setHex(0x9a7bff);
+        mirror.plane.material.color.setHex(0xb49aff);
+        mirror.glow.material.opacity=0.6;
+        mirror.light.intensity=40;
+      }
+      return;
+    }
+  }
+
+  // exit mirror
+  if(mirror.open && distXZ(mirror.x,mirror.z,player.x,player.z) < 2.2){
+    showEnd(true); return;
+  }
+
+  // ghosts
+  let nearest=1e9, nearGhost=null;
+  for(const g of ghosts){
+    const d=distXZ(g.x,g.z,player.x,player.z);
+    if(d<nearest){ nearest=d; nearGhost=g; }
+    const esc = 1 + collected*0.04; // the city wakes up with every tape
+    let spd=g.speed*esc;
+
+    if(g.kind==='daisy'){
+      g.phase+=dt;
+      const a=Math.atan2(player.z-g.z, player.x-g.x);
+      const wob=Math.sin(g.phase*2.1)*0.4;
+      g.x+=Math.cos(a+wob)*spd*dt;
+      g.z+=Math.sin(a+wob)*spd*dt;
+      g.x=clamp(g.x,1,WORLD_W-1); g.z=clamp(g.z,1,WORLD_H-1);
+      if(d<6 && Math.random()<dt*0.5) sfx.whisper();
+    } else if(g.kind==='j3cu'){
+      g.teleTimer-=dt;
+      if(g.teleTimer<=0){
+        g.teleTimer=rand(2.5,4.5);
+        const ang=rand(0,TAU), dd=rand(7,14);
+        const p=nearestFree(player.x+Math.cos(ang)*dd, player.z+Math.sin(ang)*dd, g.r);
+        g.x=p.x; g.z=p.z; g.charge=0.7; sfx.teleport();
+      }
+      if(g.charge>0){ g.charge-=dt; spd*=1.6; }
+      const a=Math.atan2(player.z-g.z, player.x-g.x);
+      moveEntity(g, Math.cos(a)*spd*dt, Math.sin(a)*spd*dt);
+    } else if(g.kind==='watcher'){
+      if(!watcherLit(g)){
+        const a=Math.atan2(player.z-g.z, player.x-g.x);
+        moveEntity(g, Math.cos(a)*spd*dt, Math.sin(a)*spd*dt);
+      }
+    }
+
+    // catch
+    if(d < 1.15 && player.invuln<=0 && state==='play'){
+      lives--; sfx.sting(); shake=0.5; jumpscareT=0.9; jumpscareGhost=g; g.banished=false;
+      document.getElementById('flash').style.opacity='0.85';
+      state='jumpscare';
+      if(lives<=0) setTimeout(()=>{ document.getElementById('flash').style.opacity='0'; showEnd(false); }, 950);
+      return;
+    }
+  }
+  heartbeat(clamp(1-nearest/28, 0, 1));
+  updateHUD(t, nearest, nearGhost);
+}
+
+function updateJumpscare(dt, t){
+  jumpscareT-=dt;
+  const g=jumpscareGhost;
+  camera.getWorldDirection(_fwd);
+  g.mesh.position.copy(camera.position).addScaledVector(_fwd, 0.7);
+  g.mesh.position.y=0.1;
+  g.mesh.lookAt(camera.position.x, g.mesh.position.y, camera.position.z);
+  g.mesh.scale.setScalar(1.7);
+  camera.position.x+=rand(-0.09,0.09); camera.position.y+=rand(-0.09,0.09);
+  if(jumpscareT<=0){
+    if(g.banished) return; // waiting for the game-over screen
+    g.banished=true;
+    document.getElementById('flash').style.opacity='0';
+    g.mesh.scale.setScalar(1);
+    const ang=rand(0,TAU), dd=rand(30,50);
+    const p=nearestFree(player.x+Math.cos(ang)*dd, player.z+Math.sin(ang)*dd, g.r);
+    g.x=p.x; g.z=p.z;
+    if(g.kind==='j3cu') g.teleTimer=3;
+    player.vx=0; player.vz=0; player.charging=false; player.charge=0; player.airborne=0;
+    player.invuln=3;
+    if(lives>0) state='play';
+  }
+}
+
+/* ---------------- HUD + minimap ---------------- */
+const mmCanvas=document.getElementById('minimap');
+const mm=mmCanvas.getContext('2d');
+function updateHUD(t, nearest, nearGhost){
+  document.getElementById('hudTapes').textContent=`▶ TAPES ${collected}/${TAPES.length}`;
+  document.getElementById('hudHearts').textContent='♥'.repeat(Math.max(0,lives))+'♡'.repeat(Math.max(0,3-lives));
+  document.getElementById('hudTime').textContent=`TIME ${elapsed.toFixed(1)}s`;
+  document.getElementById('stamBar').style.width=(player.stamina*100)+'%';
+  document.getElementById('stamBar').style.background = player.stamina>0.25 ? '#7a5cff' : '#ff4d6d';
+  const warn=document.getElementById('warn');
+  if(nearest<12 && state==='play'){
+    warn.style.display='block';
+    warn.style.opacity=String(clamp(1-nearest/12,0,1)*(0.6+0.4*Math.sin(t*10)));
+    warn.textContent=`⚠ ${nearGhost.name} IS CLOSE ⚠`;
+  } else warn.style.display='none';
+
+  // minimap
+  const S=150/WORLD_W;
+  mm.clearRect(0,0,150,150);
+  mm.fillStyle='#262a3d';
+  for(const [tx,ty,tw,th] of buildings) mm.fillRect(tx*TILE3*S, ty*TILE3*S, tw*TILE3*S, th*TILE3*S);
+  mm.fillStyle='#ffd166';
+  for(const tp of tapes) if(!tp.got) mm.fillRect(tp.x*S-2, tp.z*S-2, 4, 4);
+  mm.fillStyle = mirror.open ? '#b49aff' : '#565b7a';
+  mm.fillRect(mirror.x*S-3, mirror.z*S-3, 6, 6);
+  for(const g of ghosts){
+    if(distXZ(g.x,g.z,player.x,player.z)<25){
+      mm.fillStyle = g.kind==='watcher' ? '#ffffff' : '#ff4d6d';
+      mm.fillRect(g.x*S-2, g.z*S-2, 4, 4);
+    }
+  }
+  mm.fillStyle='#ffffff';
+  mm.beginPath(); mm.arc(player.x*S, player.z*S, 3.5, 0, TAU); mm.fill();
+  mm.strokeStyle='#ffffff'; mm.beginPath();
+  mm.moveTo(player.x*S, player.z*S);
+  mm.lineTo(player.x*S - Math.sin(player.yaw)*9, player.z*S - Math.cos(player.yaw)*9);
+  mm.stroke();
+}
+
+/* ---------------- ambient animation ---------------- */
+function animateWorld(dt, t){
+  for(let i=0;i<tapes.length;i++){
+    const tp=tapes[i];
+    if(tp.got) continue;
+    tp.mesh.position.set(tp.x, 1.0+Math.sin(t*2+i)*0.12, tp.z);
+    tp.mesh.rotation.y += dt*1.5;
+  }
+  if(mirror.open){
+    mirror.plane.material.emissiveIntensity=1.2+Math.sin(t*4)*0.4;
+    mirror.glow.material.opacity=0.5+Math.sin(t*4)*0.15;
+  }
+  if(Math.random()<dt*2){
+    const h=lampHeads[Math.floor(Math.random()*lampHeads.length)];
+    h.material.emissiveIntensity=rand(1.6,2.4);
+  }
+  updateDust(dt);
+}
+function syncGhostMeshes(t){
+  for(const g of ghosts){
+    if(state==='jumpscare' && g===jumpscareGhost) continue;
+    let jx=0, jz=0;
+    if(g.kind==='j3cu'){ jx=rand(-0.05,0.05); jz=rand(-0.05,0.05); }
+    g.mesh.position.set(g.x+jx, g.kind==='daisy' ? 0.15+Math.sin(t*1.7)*0.12 : 0, g.z+jz);
+    g.mesh.lookAt(player.x, g.mesh.position.y, player.z);
+    if(g.kind==='watcher'){
+      g.mesh.userData.eyeMat.emissiveIntensity = watcherLit(g) ? 4 : 2.5;
+    }
+  }
+}
+
+/* ---------------- main loop ---------------- */
+const clock=new THREE.Clock();
+function loop(){
+  requestAnimationFrame(loop);
+  const dt=Math.min(0.05, clock.getDelta());
+  const t=clock.elapsedTime;
+  if(state==='menu'){
+    // attract mode: slow pan over the city
+    camera.position.set(22*TILE3+1.5, 1.25, 27*TILE3+1.5);
+    camera.rotation.y=Math.sin(t*0.15)*0.8;
+    camera.rotation.x=-0.05+Math.sin(t*0.1)*0.05;
+    armL.visible=armR.visible=false;
+  } else {
+    armL.visible=armR.visible=true;
+  }
+  if(state==='play') update(dt, t);
+  else if(state==='jumpscare') updateJumpscare(dt, t);
+  animateWorld(dt, t);
+  if(player) syncGhostMeshes(t);
+  renderer.render(scene, camera);
+}
+loop();
+</script>
+</body>
+</html>

@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tales of the Tag — a Gorilla Tag ghost folktale</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; background:#05060a; overflow:hidden;
+    font-family:"Courier New", monospace; color:#cfd3e6; }
+  #wrap { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  canvas#game { display:block; background:#0a0c14; cursor:crosshair;
+    box-shadow:0 0 60px rgba(80,40,160,.35); }
+  .overlay { position:fixed; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; z-index:10;
+    background:radial-gradient(ellipse at center, rgba(10,8,24,.88), rgba(2,2,6,.97));
+    padding:24px; }
+  .hidden { display:none !important; }
+  h1.title { font-size:clamp(34px,7vw,72px); letter-spacing:.12em; color:#e8e6ff;
+    text-shadow:0 0 24px rgba(150,110,255,.8), 0 0 60px rgba(90,40,200,.5); margin-bottom:6px; }
+  h1.title .tag { color:#ff4d6d; text-shadow:0 0 24px rgba(255,60,100,.9); }
+  .subtitle { color:#8f94b8; letter-spacing:.3em; font-size:clamp(10px,1.6vw,14px);
+    margin-bottom:26px; text-transform:uppercase; }
+  .story { max-width:640px; color:#aab0d0; line-height:1.7; font-size:clamp(13px,1.8vw,16px);
+    margin-bottom:24px; }
+  .story b { color:#e8e6ff; }
+  .story .red { color:#ff4d6d; }
+  .btn { font-family:inherit; font-size:clamp(15px,2.2vw,20px); letter-spacing:.2em;
+    background:transparent; color:#e8e6ff; border:2px solid #7a5cff; padding:14px 42px;
+    cursor:pointer; text-transform:uppercase; transition:all .15s; }
+  .btn:hover { background:#7a5cff; color:#0a0c14; box-shadow:0 0 30px rgba(122,92,255,.7); }
+  .controls { margin-top:26px; color:#6f7494; font-size:13px; line-height:1.9; letter-spacing:.08em; }
+  .controls b { color:#c9cdf0; }
+  #tapeBox { max-width:680px; text-align:left; }
+  #tapeTitle { color:#ffd166; letter-spacing:.2em; font-size:clamp(15px,2.4vw,22px);
+    margin-bottom:16px; text-shadow:0 0 14px rgba(255,209,102,.6); }
+  #tapeBody { color:#d6d9ee; line-height:1.85; font-size:clamp(14px,2vw,17px);
+    white-space:pre-wrap; margin-bottom:26px; min-height:180px; }
+  #tapeHint { color:#6f7494; font-size:13px; letter-spacing:.15em; text-align:center; }
+  .vhs { color:#ff4d6d; letter-spacing:.4em; font-size:12px; margin-bottom:10px; }
+  #endStats { color:#aab0d0; line-height:2; margin-bottom:24px; font-size:16px; }
+  #endStats b { color:#ffd166; }
+  .flicker { animation:flick 3.2s infinite; }
+  @keyframes flick { 0%,100%{opacity:1} 92%{opacity:1} 93%{opacity:.3} 94%{opacity:1} 96%{opacity:.5} 97%{opacity:1} }
+  #muteTag { position:fixed; right:14px; bottom:12px; z-index:20; color:#565b7a;
+    font-size:12px; letter-spacing:.15em; cursor:pointer; user-select:none; }
+  #muteTag:hover { color:#c9cdf0; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game"></canvas></div>
+
+<!-- MENU -->
+<div id="menu" class="overlay">
+  <div class="vhs">▶ REC &nbsp; 03:33 AM &nbsp; LOBBY: THE_CITY</div>
+  <h1 class="title flicker">TALES OF THE <span class="tag">TAG</span></h1>
+  <div class="subtitle">a gorilla tag ghost folktale</div>
+  <div class="story">
+    Everyone knows the stories. The girl who floats through the canyon walls.
+    The glitch that learned to <b>tag back</b>. The shadow that only moves when
+    nobody is looking. They say if you join the right lobby at <b>3:33 AM</b>,
+    the city keeps you.<br><br>
+    You are the newest player in <b>THE_CITY</b>. Find the <b>8 lost lore tapes</b>
+    scattered through the streets, learn what really happened here — and whatever
+    you do, <span class="red">don't let them tag you.</span>
+  </div>
+  <button class="btn" id="startBtn">▶ Join the Lobby</button>
+  <div class="controls">
+    <b>WASD / Arrows</b> move &nbsp;·&nbsp; <b>SHIFT</b> sprint &nbsp;·&nbsp; <b>MOUSE</b> flashlight<br>
+    <b>Hold SPACE</b> to crouch, release to <b>PUSH OFF</b> — launch like a real gorilla<br>
+    Keep the ghosts in your light. The Watcher only moves in the dark.
+  </div>
+</div>
+
+<!-- TAPE READING -->
+<div id="tapeOverlay" class="overlay hidden">
+  <div id="tapeBox">
+    <div class="vhs">▶ PLAY &nbsp; SP 0:00:00 &nbsp; <span id="tapeCount"></span></div>
+    <div id="tapeTitle"></div>
+    <div id="tapeBody"></div>
+    <div id="tapeHint">[ CLICK or press E to keep walking ]</div>
+  </div>
+</div>
+
+<!-- END -->
+<div id="endOverlay" class="overlay hidden">
+  <h1 class="title" id="endTitle"></h1>
+  <div class="subtitle" id="endSub"></div>
+  <div id="endStats"></div>
+  <button class="btn" id="againBtn">↻ Rejoin the Lobby</button>
+</div>
+
+<div id="muteTag">SOUND: ON [M]</div>
+
+<script>
+"use strict";
+/* ============================================================
+   TALES OF THE TAG — a Gorilla Tag ghost folktale
+   Fan-made horror exploration. Find 8 lore tapes. Survive.
+   ============================================================ */
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let VW = 0, VH = 0;
+function resize() {
+  VW = Math.min(window.innerWidth, 1280);
+  VH = Math.min(window.innerHeight, 800);
+  canvas.width = VW; canvas.height = VH;
+}
+window.addEventListener('resize', resize); resize();
+
+/* ---------------- utils ---------------- */
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+const dist = (a,b)=>Math.hypot(a.x-b.x, a.y-b.y);
+const rand = (a,b)=>a+Math.random()*(b-a);
+const TAU = Math.PI*2;
+function angDiff(a,b){ let d=(a-b)%TAU; if(d>Math.PI)d-=TAU; if(d<-Math.PI)d+=TAU; return d; }
+
+/* ---------------- audio (all synthesized) ---------------- */
+let AC=null, muted=false, masterGain=null;
+function initAudio(){
+  if(AC) return;
+  AC = new (window.AudioContext||window.webkitAudioContext)();
+  masterGain = AC.createGain(); masterGain.gain.value = 0.5; masterGain.connect(AC.destination);
+  // ambient wind: looped filtered noise
+  const len = AC.sampleRate*2, buf = AC.createBuffer(1,len,AC.sampleRate), d = buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=Math.random()*2-1;
+  const src = AC.createBufferSource(); src.buffer=buf; src.loop=true;
+  const filt = AC.createBiquadFilter(); filt.type='bandpass'; filt.frequency.value=400; filt.Q.value=0.6;
+  const g = AC.createGain(); g.gain.value=0.05;
+  src.connect(filt).connect(g).connect(masterGain); src.start();
+  const lfo = AC.createOscillator(); lfo.frequency.value=0.13;
+  const lfoG = AC.createGain(); lfoG.gain.value=0.03;
+  lfo.connect(lfoG).connect(g.gain); lfo.start();
+}
+function beep(freq, dur, type='sine', vol=0.2, slideTo=null){
+  if(!AC||muted) return;
+  const o=AC.createOscillator(), g=AC.createGain();
+  o.type=type; o.frequency.setValueAtTime(freq, AC.currentTime);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, AC.currentTime+dur);
+  g.gain.setValueAtTime(vol, AC.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime+dur);
+  o.connect(g).connect(masterGain); o.start(); o.stop(AC.currentTime+dur);
+}
+function noiseBurst(dur=0.4, vol=0.5, freq=1200){
+  if(!AC||muted) return;
+  const len=AC.sampleRate*dur, buf=AC.createBuffer(1,len,AC.sampleRate), d=buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+  const s=AC.createBufferSource(); s.buffer=buf;
+  const f=AC.createBiquadFilter(); f.type='bandpass'; f.frequency.value=freq; f.Q.value=0.4;
+  const g=AC.createGain(); g.gain.value=vol;
+  s.connect(f).connect(g).connect(masterGain); s.start();
+}
+let heartTimer=0;
+function heartbeat(intensity){
+  if(!AC||muted||intensity<0.15) return;
+  const now=AC.currentTime;
+  if(now-heartTimer < 1.1-intensity*0.6) return;
+  heartTimer=now;
+  beep(55,0.12,'sine',0.35*intensity);
+  setTimeout(()=>beep(48,0.1,'sine',0.25*intensity),140);
+}
+const sfx = {
+  pickup(){ beep(880,0.12,'square',0.12); setTimeout(()=>beep(1320,0.18,'square',0.12),90); },
+  blip(){ beep(rand(600,900),0.03,'square',0.05); },
+  sting(){ noiseBurst(0.7,0.7,900); beep(220,0.6,'sawtooth',0.3,55); beep(233,0.6,'sawtooth',0.3,58); beep(110,0.8,'square',0.25,40); },
+  whisper(){ noiseBurst(0.5,0.12,2400); },
+  teleport(){ beep(1400,0.2,'sine',0.15,200); noiseBurst(0.15,0.2,3000); },
+  win(){ [523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.35,'triangle',0.2),i*140)); },
+  lose(){ [400,350,300,200].forEach((f,i)=>setTimeout(()=>beep(f,0.4,'sawtooth',0.15),i*180)); },
+};
+
+/* ---------------- world ---------------- */
+const TILE=32, MAP_W=44, MAP_H=34;
+const WORLD_W=MAP_W*TILE, WORLD_H=MAP_H*TILE;
+
+// buildings: [tx, ty, tw, th] in tiles
+const buildings = [
+  [3,3,6,5],[12,3,7,4],[23,3,8,5],[35,3,6,6],
+  [3,11,5,6],[11,10,6,5],[21,11,7,4],[32,10,5,7],[38,12,4,5],
+  [4,20,7,5],[15,20,6,6],[25,20,8,4],[36,21,5,5],
+  [8,28,6,4],[19,28,7,4],[30,28,6,4],
+  [0,0,44,1],[0,33,44,1],[0,0,1,34],[43,0,1,34], // border walls
+];
+const trees = [
+  [10,9],[19,8],[30,9],[41,9],[9,18],[17,17],[30,18],[40,19],
+  [13,25],[24,25],[33,25],[6,25],[41,25],[16,31],[26,31],
+];
+const lamps = [
+  [7,9],[16,9],[26,9],[37,9],[10,19],[20,19],[30,19],[40,20],
+  [11,27],[21,27],[31,27],[7,31],[17,31],[28,31],[38,31],
+];
+const benches = [[14,15],[24,16],[35,16],[17,24],[27,24]];
+
+function rectsCollide(x,y,r){
+  for(const [tx,ty,tw,th] of buildings){
+    const rx=tx*TILE, ry=ty*TILE, rw=tw*TILE, rh=th*TILE;
+    const cx=clamp(x,rx,rx+rw), cy=clamp(y,ry,ry+rh);
+    if(Math.hypot(x-cx,y-cy)<r) return true;
+  }
+  for(const [tx,ty] of trees){
+    if(Math.hypot(x-(tx*TILE+16), y-(ty*TILE+16)) < r+10) return true;
+  }
+  return false;
+}
+function moveEntity(e, dx, dy){
+  if(!rectsCollide(e.x+dx, e.y, e.r)) e.x+=dx;
+  if(!rectsCollide(e.x, e.y+dy, e.r)) e.y+=dy;
+}
+function nearestFree(x,y,r){
+  // nudge out of walls (for teleports)
+  for(let i=0;i<40 && rectsCollide(x,y,r);i++){ x+=rand(-24,24); y+=rand(-24,24); }
+  return {x:clamp(x,40,WORLD_W-40), y:clamp(y,40,WORLD_H-40)};
+}
+
+/* ---------------- lore tapes ---------------- */
+const TAPES = [
+ { x:6*TILE, y:9*TILE, title:"TAPE 01 — THE CITY THAT ISN'T",
+   body:`"day 1. joined a private lobby called THE_CITY. nobody else was in it.
+the map looked... right. the buildings, the lamps, the mirror at the end
+of the street. but the skybox was wrong. it was the same sky, over and
+over, like a texture that forgot to finish.
+
+i found a tape behind the spawn point. it was still warm.
+
+whoever recorded these was here before me. the static between the words
+sounds like breathing."` },
+ { x:20*TILE, y:6*TILE, title:"TAPE 02 — DAISY09",
+   body:`"they say DAISY09 was a player. a kid, maybe. she joined every night
+and sat at the top of the canyon, watching the lobby load.
+
+one night the servers went down mid-game. everyone logged off except her.
+when the lobby came back up, she was still there. floating. the devs
+patched her three times. she came back three times.
+
+if you see a girl with long hair and black eyes drifting through the
+walls — don't run. she only tags the ones who run."` },
+ { x:33*TILE, y:7*TILE, title:"TAPE 03 — J3CU",
+   body:`"J3CU was never a player. that's the first thing you have to understand.
+
+he's a glitch with a name tag. a corrupted asset that learned to move
+like a gorilla. he doesn't walk between rooms — he blinks. one frame
+he's across the map, the next frame he's behind you, and the static
+where he stood is still humming.
+
+the old players had a rule: if the audio glitches, stop moving.
+he tags whatever is still."` },
+ { x:13*TILE, y:18*TILE, title:"TAPE 04 — THE WATCHER",
+   body:`"nobody named him. he has no tag. he's just tall, and black, and
+he stands at the end of the long streets where the lamps don't reach.
+
+the thing about the Watcher: he only moves when nobody is looking at
+him. not the players — the LIGHT. keep him in your flashlight and he
+can't take a single step. look away for one second and he's closer.
+
+he is always closer."` },
+ { x:19*TILE, y:18*TILE, title:"TAPE 05 — THE MIRROR",
+   body:`"there's a mirror at the north end of the city. in the real game it's
+just a spawn point. here it's different.
+
+look into it long enough and you don't see the street behind you.
+you see a lobby. full of gorillas. all of them facing the mirror.
+all of them watching you watch them.
+
+the mirror is the exit. the mirror is also the door they came through.
+the tapes are the only way to make it show you the street instead."` },
+ { x:29*TILE, y:18*TILE, title:"TAPE 06 — TAG, YOU'RE IT",
+   body:`"the rules of the cursed game are simple, and that is the worst part.
+
+one: the ghosts can only tag you once per night. survive the jumpscare
+and you get a moment's peace. two: the tapes are scattered through
+the city, and the mirror only opens when all eight are found.
+
+three — and this is the one nobody believes until it's too late:
+when a ghost tags you, it doesn't take your health. it takes your
+place. somewhere in this city, a gorilla is wearing your name tag now.
+he's been waiting for you to stop running."` },
+ { x:39*TILE, y:19*TILE, title:"TAPE 07 — THE LAST LOBBY",
+   body:`"i counted the name tags on the wall of the spawn room. forty-one.
+forty-one players who joined THE_CITY and never logged off.
+
+the ghosts aren't monsters. they're the ones who stayed. DAISY09
+floats because she forgot how to land. J3CU blinks because the game
+never finished loading him. the Watcher stands at the end of the
+street because he's still waiting for his friends to come back.
+
+they're not hunting you. they're inviting you to stay."` },
+ { x:28*TILE, y:31*TILE, title:"TAPE 08 — TALES OF THE TAG",
+   body:`"if you're reading this, you found all eight. that means the mirror
+is open. that means the city has decided what you are.
+
+here's the truth nobody puts on the tapes: the city doesn't keep
+players. players keep the city. every ghost story ever told about
+this place was written by someone who stayed, so that someone else
+would come.
+
+so go. step through the mirror. and if, some night at 3:33 AM,
+you join a lobby called THE_CITY and the sky looks wrong —
+
+leave the tape. someone will need it."` },
+];
+
+/* ---------------- entities ---------------- */
+function makePlayer(){
+  return { x:22*TILE, y:27*TILE, r:13, vx:0, vy:0, stamina:1,
+           face:0, moving:false, invuln:0, walkPhase:0,
+           charging:false, charge:0, airborne:0, squash:0, speedNow:0 };
+}
+function makeGhosts(){
+  return [
+    { kind:'daisy', name:'DAISY09', x:10*TILE, y:9*TILE, r:13, speed:1.8, phase:0,
+      color:'#e8e6ff', desc:'floats through walls' },
+    { kind:'j3cu', name:'J3CU', x:33*TILE, y:9*TILE, r:13, speed:2.4, teleTimer:3, charge:0,
+      color:'#ff4d6d', desc:'blinks toward you' },
+    { kind:'watcher', name:'THE WATCHER', x:22*TILE, y:3*TILE, r:14, speed:2.7,
+      color:'#0a0a12', desc:'moves only in darkness' },
+  ];
+}
+let player, ghosts, tapes, exitMirror, lives, collected, startTime, elapsed, state='menu';
+let cam = {x:0,y:0}, mouse={x:0,y:0,wx:0,wy:0}, keys={};
+let jumpscareT=0, jumpscareGhost=null, shake=0, flickerT=0;
+let particles=[], spaceHeld=false;
+
+function resetGame(){
+  player = makePlayer();
+  ghosts = makeGhosts();
+  tapes = TAPES.map(t=>({...t, got:false}));
+  exitMirror = { x:22*TILE, y:2*TILE+8, r:26, open:false };
+  lives = 3; collected = 0; startTime = performance.now(); elapsed = 0;
+  jumpscareT = 0; shake = 0; particles = [];
+  // safety: nothing ever starts inside a wall
+  const pf = nearestFree(player.x, player.y, player.r); player.x=pf.x; player.y=pf.y;
+  for(const g of ghosts){ const p = nearestFree(g.x, g.y, g.r); g.x=p.x; g.y=p.y; }
+  for(const tp of tapes){ const p = nearestFree(tp.x, tp.y, 8); tp.x=p.x; tp.y=p.y; }
+  state = 'play';
+}
+
+/* ---------------- input ---------------- */
+window.addEventListener('keydown', e=>{
+  keys[e.key.toLowerCase()] = true;
+  if(e.key===' '){ e.preventDefault(); spaceHeld = true; }
+  if(state==='tape' && (e.key.toLowerCase()==='e' || e.key==='Enter')) closeTape();
+  if(e.key.toLowerCase()==='m') toggleMute();
+});
+window.addEventListener('keyup', e=>{
+  keys[e.key.toLowerCase()] = false;
+  if(e.key===' '){ spaceHeld = false; doLaunch(); }
+});
+canvas.addEventListener('mousemove', e=>{
+  const r = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top;
+});
+canvas.addEventListener('click', ()=>{ if(state==='tape') closeTape(); });
+function toggleMute(){ muted=!muted; document.getElementById('muteTag').textContent = muted?'SOUND: OFF [M]':'SOUND: ON [M]'; }
+document.getElementById('muteTag').addEventListener('click', toggleMute);
+
+document.getElementById('startBtn').addEventListener('click', ()=>{
+  initAudio(); if(AC.state==='suspended') AC.resume();
+  document.getElementById('menu').classList.add('hidden');
+  resetGame();
+});
+document.getElementById('againBtn').addEventListener('click', ()=>{
+  document.getElementById('endOverlay').classList.add('hidden');
+  resetGame();
+});
+function closeTape(){
+  document.getElementById('tapeOverlay').classList.add('hidden');
+  state = 'play';
+  if(collected>=TAPES.length) exitMirror.open = true;
+}
+function showEnd(win){
+  state = win ? 'win' : 'gameover';
+  const t = elapsed.toFixed(1);
+  document.getElementById('endTitle').innerHTML = win
+    ? 'YOU ESCAPED <span class="tag">THE CITY</span>'
+    : 'TAGGED. <span class="tag">FOREVER.</span>';
+  document.getElementById('endSub').textContent = win
+    ? 'the mirror showed you the street. you stepped through.'
+    : 'somewhere in the city, a gorilla is wearing your name tag now.';
+  document.getElementById('endStats').innerHTML =
+    `Tapes recovered: <b>${collected} / ${TAPES.length}</b><br>Time in the lobby: <b>${t}s</b>`;
+  document.getElementById('endOverlay').classList.remove('hidden');
+  win ? sfx.win() : sfx.lose();
+}
+
+/* ---------------- flashlight ---------------- */
+function flashAngle(){ return Math.atan2(mouse.wy-player.y, mouse.wx-player.x); }
+function inFlashlight(g){
+  const a = flashAngle();
+  const d = dist(g, player);
+  if(d > 300) return false;
+  return Math.abs(angDiff(Math.atan2(g.y-player.y, g.x-player.x), a)) < 0.38;
+}
+
+/* ---- push-off launch: hold SPACE to crouch, release to fly ---- */
+function doLaunch(){
+  if(state!=='play' || !player || player.airborne>0) return;
+  if(!player.charging && player.charge<=0) return;
+  const power = 380 + (player.charge/0.55)*420;
+  let a = player.face;
+  let ix=0, iy=0;
+  if(keys['w']||keys['arrowup']) iy-=1;
+  if(keys['s']||keys['arrowdown']) iy+=1;
+  if(keys['a']||keys['arrowleft']) ix-=1;
+  if(keys['d']||keys['arrowright']) ix+=1;
+  if(ix||iy) a = Math.atan2(iy,ix);
+  player.vx = Math.cos(a)*power; player.vy = Math.sin(a)*power;
+  player.airborne = 0.4 + (player.charge/0.55)*0.45;
+  player.charging=false; player.charge=0; player.squash=0;
+  shake = Math.max(shake, 5);
+  spawnDust(player.x, player.y, 16, 50, 120);
+  noiseBurst(0.18, 0.25, 500);
+  beep(90, 0.15, 'sine', 0.3, 50);
+}
+function spawnDust(x,y,n,spread=60,pow=60){
+  for(let i=0;i<n;i++){
+    const a=rand(0,TAU), s=rand(pow*0.3,pow);
+    particles.push({x,y,vx:Math.cos(a)*s+rand(-spread,spread),vy:Math.sin(a)*s+rand(-spread,spread),
+      life:rand(0.3,0.7),max:0.7,size:rand(2,4.5)});
+  }
+}
+
+/* ---------------- update ---------------- */
+function update(dt){
+  if(state!=='play') return;
+  elapsed = (performance.now()-startTime)/1000;
+
+  // ---- gorilla physics: momentum, knuckle-walk, push-off launch ----
+  let ix=0, iy=0;
+  if(keys['w']||keys['arrowup']) iy-=1;
+  if(keys['s']||keys['arrowdown']) iy+=1;
+  if(keys['a']||keys['arrowleft']) ix-=1;
+  if(keys['d']||keys['arrowright']) ix+=1;
+  const ilen = Math.hypot(ix,iy);
+  player.moving = ilen>0;
+  if(ilen>0){ ix/=ilen; iy/=ilen; }
+
+  const sprinting = keys['shift'] && player.moving && player.stamina>0.05 && !player.charging;
+  if(sprinting) player.stamina = Math.max(0, player.stamina - dt*0.32);
+  else player.stamina = Math.min(1, player.stamina + dt*0.2);
+
+  // charge the push-off (hold SPACE)
+  if(spaceHeld && state==='play' && player.airborne<=0){
+    player.charging = true;
+    player.charge = Math.min(0.55, player.charge + dt);
+    player.squash = Math.min(1, player.charge/0.55);
+  }
+
+  // friction: low on the ground so you COAST like a gorilla, slick in the air
+  const fr = player.airborne>0 ? 0.4 : (player.charging ? 9 : 2.4);
+  const f = Math.exp(-fr*dt);
+  player.vx*=f; player.vy*=f;
+
+  // accelerate toward input (weaker mid-air so launches keep their line)
+  if(ilen>0 && !player.charging){
+    const ACCEL = player.airborne>0 ? 900 : 2600;
+    player.vx += ix*ACCEL*dt; player.vy += iy*ACCEL*dt;
+  }
+
+  // soft speed cap — launch overspeed decays naturally through friction
+  const cap = player.airborne>0 ? 800 : (sprinting ? 480 : 335);
+  const spd0 = Math.hypot(player.vx, player.vy);
+  if(spd0>cap){ const s=cap/spd0; player.vx*=s; player.vy*=s; }
+
+  // integrate with substeps (axis-separated = wall sliding, like GT)
+  const steps = 3;
+  for(let i=0;i<steps;i++) moveEntity(player, player.vx*dt/steps, player.vy*dt/steps);
+  player.speedNow = Math.hypot(player.vx, player.vy);
+
+  // facing follows movement, then momentum when idle
+  if(player.moving) player.face = Math.atan2(iy,ix);
+  else if(player.speedNow>40) player.face = Math.atan2(player.vy, player.vx);
+  player.walkPhase += dt * (4 + player.speedNow*0.045);
+
+  // landing
+  if(player.airborne>0){
+    player.airborne -= dt;
+    if(player.airborne<=0){
+      player.airborne=0; player.squash=1; shake=Math.max(shake,4);
+      spawnDust(player.x, player.y, 10, 40, 90);
+      noiseBurst(0.12, 0.15, 300);
+    }
+  }
+  if(player.squash>0) player.squash = Math.max(0, player.squash - dt*3);
+
+  // dust kicked up while knuckle-running
+  if(player.speedNow>200 && player.airborne<=0 && Math.random()<dt*30){
+    spawnDust(player.x - Math.cos(player.face)*10, player.y - Math.sin(player.face)*10, 1, 20, 30);
+  }
+
+  // particles
+  for(const pt of particles){ pt.x+=pt.vx*dt; pt.y+=pt.vy*dt; pt.vx*=0.92; pt.vy*=0.92; pt.life-=dt; }
+  particles = particles.filter(pt=>pt.life>0);
+
+  if(player.invuln>0) player.invuln-=dt;
+
+  // mouse world pos
+  mouse.wx = cam.x + mouse.x; mouse.wy = cam.y + mouse.y;
+
+  // tapes
+  for(const t of tapes){
+    if(!t.got && Math.hypot(t.x-player.x, t.y-player.y) < 30){
+      t.got = true; collected++; sfx.pickup();
+      player.vx=0; player.vy=0; player.charging=false; player.charge=0;
+      state='tape';
+      document.getElementById('tapeTitle').textContent = t.title;
+      document.getElementById('tapeBody').textContent = t.body;
+      document.getElementById('tapeCount').textContent = `TAPE ${collected}/${TAPES.length}`;
+      document.getElementById('tapeOverlay').classList.remove('hidden');
+      if(collected>=TAPES.length) exitMirror.open = true;
+      return;
+    }
+  }
+
+  // exit mirror
+  if(exitMirror.open && Math.hypot(exitMirror.x-player.x, exitMirror.y-player.y) < 34){
+    showEnd(true); return;
+  }
+
+  // ghosts
+  let nearest = 1e9;
+  for(const g of ghosts){
+    const d = dist(g, player);
+    nearest = Math.min(nearest, d);
+    const lit = inFlashlight(g);
+    let spd = g.speed * (1 + collected*0.04); // the city wakes up with every tape
+
+    if(g.kind==='daisy'){
+      g.phase += dt;
+      // drifts toward player, phases through walls slowly
+      const a = Math.atan2(player.y-g.y, player.x-g.x);
+      const wob = Math.sin(g.phase*2.1)*0.4;
+      const through = rectsCollide(g.x,g.y,g.r);
+      const s = through ? spd*0.45 : spd;
+      g.x += Math.cos(a+wob)*s*dt*60;
+      g.y += Math.sin(a+wob)*s*dt*60;
+      g.x = clamp(g.x,30,WORLD_W-30); g.y = clamp(g.y,30,WORLD_H-30);
+      if(d<70 && Math.random()<dt*0.5) sfx.whisper();
+    }
+    else if(g.kind==='j3cu'){
+      g.teleTimer -= dt;
+      if(g.teleTimer<=0){
+        g.teleTimer = rand(2.5,4.5);
+        const p = nearestFree(player.x+rand(-320,320), player.y+rand(-320,320), g.r);
+        g.x=p.x; g.y=p.y; g.charge = 0.7; sfx.teleport();
+      }
+      if(g.charge>0){ g.charge-=dt; spd*=1.9; }
+      const a = Math.atan2(player.y-g.y, player.x-g.x);
+      const stepX = Math.cos(a)*spd*dt*60, stepY = Math.sin(a)*spd*dt*60;
+      if(!rectsCollide(g.x+stepX, g.y, g.r)) g.x+=stepX;
+      if(!rectsCollide(g.x, g.y+stepY, g.r)) g.y+=stepY;
+    }
+    else if(g.kind==='watcher'){
+      // only moves when NOT in flashlight
+      if(!lit){
+        const a = Math.atan2(player.y-g.y, player.x-g.x);
+        const stepX = Math.cos(a)*spd*dt*60, stepY = Math.sin(a)*spd*dt*60;
+        if(!rectsCollide(g.x+stepX, g.y, g.r)) g.x+=stepX;
+        if(!rectsCollide(g.x, g.y+stepY, g.r)) g.y+=stepY;
+      }
+    }
+
+    // catch
+    if(d < g.r + player.r - 2 && player.invuln<=0 && state==='play'){
+      lives--; sfx.sting(); shake=18; jumpscareT=0.9; jumpscareGhost=g;
+      state='jumpscare';
+      if(lives<=0){ setTimeout(()=>showEnd(false), 950); }
+      return;
+    }
+  }
+  heartbeat(clamp(1 - nearest/420, 0, 1));
+
+  // camera: smooth follow with velocity lookahead
+  const lookX = clamp(player.vx*0.16, -90, 90), lookY = clamp(player.vy*0.16, -90, 90);
+  const tx = clamp(player.x + lookX - VW/2, 0, Math.max(0, WORLD_W-VW));
+  const ty = clamp(player.y + lookY - VH/2, 0, Math.max(0, WORLD_H-VH));
+  const k = Math.min(1, dt*5);
+  cam.x += (tx-cam.x)*k; cam.y += (ty-cam.y)*k;
+  if(shake>0) shake = Math.max(0, shake - dt*40);
+}
+
+function updateJumpscare(dt){
+  jumpscareT -= dt;
+  if(jumpscareT<=0){
+    // banish the ghost, grant mercy
+    const p = nearestFree(rand(80,WORLD_W-80), rand(80,WORLD_H-80), jumpscareGhost.r);
+    jumpscareGhost.x=p.x; jumpscareGhost.y=p.y;
+    if(jumpscareGhost.kind==='j3cu') jumpscareGhost.teleTimer=3;
+    player.vx=0; player.vy=0; player.charging=false; player.charge=0; player.airborne=0;
+    player.invuln = 3;
+    if(lives>0) state='play';
+  }
+}
+
+/* ---------------- drawing ---------------- */
+function drawGorilla(p, t){
+  ctx.save(); ctx.translate(p.x, p.y);
+  const sp = p.speedNow || 0;
+  // squash & stretch: stretch with speed, squash when crouched/landing
+  const stretch = 1 + clamp(sp/900, 0, 0.25) - p.squash*0.28;
+  ctx.rotate(p.face);
+  ctx.scale(stretch, 1/Math.sqrt(stretch));
+  const pump = Math.sin(p.walkPhase) * clamp(sp/60, 0, 1);
+  const air = p.airborne>0;
+  // long arms — knuckle-walking, hands reaching forward and alternating
+  ctx.strokeStyle = '#2b2f3a'; ctx.lineWidth = 6; ctx.lineCap='round';
+  const reach = air ? 11 : 8 + pump*7;
+  ctx.beginPath(); ctx.moveTo(4,-9); ctx.lineTo(10+reach, -13 - pump*3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(4, 9); ctx.lineTo(10-reach, 13 + pump*3); ctx.stroke();
+  // body
+  ctx.fillStyle = '#2b2f3a';
+  ctx.beginPath(); ctx.ellipse(-2, 0, 14, 11, 0, 0, TAU); ctx.fill();
+  // head at the front
+  ctx.beginPath(); ctx.arc(10, 0, 9, 0, TAU); ctx.fill();
+  // ears
+  ctx.beginPath(); ctx.arc(6,-9,3.5,0,TAU); ctx.arc(6,9,3.5,0,TAU); ctx.fill();
+  // face
+  ctx.fillStyle = '#8a8f9e';
+  ctx.beginPath(); ctx.ellipse(13, 0, 5.5, 6.5, 0, 0, TAU); ctx.fill();
+  // eyes
+  ctx.fillStyle = '#0a0c14';
+  ctx.beginPath(); ctx.arc(14,-2.5,1.5,0,TAU); ctx.arc(14,2.5,1.5,0,TAU); ctx.fill();
+  ctx.restore();
+  // name tag, like every gorilla in the lobby
+  ctx.fillStyle='rgba(200,205,230,0.75)'; ctx.font='10px Courier New'; ctx.textAlign='center';
+  ctx.fillText('YOU', p.x, p.y-26);
+}
+function drawDaisy(x, y, t){
+  ctx.save(); ctx.translate(x, y + Math.sin(t*1.7)*5);
+  // pale dress / body
+  ctx.fillStyle = 'rgba(232,230,255,0.92)';
+  ctx.beginPath();
+  ctx.moveTo(0,-16); ctx.quadraticCurveTo(12,-6,10,10);
+  ctx.quadraticCurveTo(0,16,-10,10); ctx.quadraticCurveTo(-12,-6,0,-16); ctx.fill();
+  // head
+  ctx.fillStyle = '#f2f0ff';
+  ctx.beginPath(); ctx.arc(0,-14,8,0,TAU); ctx.fill();
+  // long hair
+  ctx.fillStyle = 'rgba(20,16,34,0.95)';
+  ctx.beginPath(); ctx.ellipse(0,-16,9,11,0,Math.PI,TAU); ctx.fill();
+  ctx.fillRect(-9,-16,4,22); ctx.fillRect(5,-16,4,22);
+  // black eyes
+  ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.arc(-3,-13,2.2,0,TAU); ctx.arc(3,-13,2.2,0,TAU); ctx.fill();
+  ctx.fillRect(-2,-7,4,5);
+  ctx.restore();
+}
+function drawJ3CU(x, y, t){
+  ctx.save(); ctx.translate(x,y);
+  const gl = Math.random()<0.25 ? rand(-4,4) : 0;
+  ctx.translate(gl,0);
+  ctx.fillStyle = 'rgba(20,6,10,0.95)';
+  ctx.beginPath(); ctx.ellipse(0,4,12,12,0,0,TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(0,-7,9,0,TAU); ctx.fill();
+  // glitch eyes
+  ctx.fillStyle = '#ff4d6d';
+  ctx.fillRect(-6,-10,4,3); ctx.fillRect(2,-10,4,3);
+  // static shards
+  ctx.fillStyle = 'rgba(255,77,109,0.7)';
+  for(let i=0;i<5;i++){
+    ctx.fillRect(rand(-16,12), rand(-16,14), rand(2,6), 2);
+  }
+  ctx.restore();
+}
+function drawWatcher(x, y, t, lit){
+  ctx.save(); ctx.translate(x,y);
+  ctx.fillStyle = 'rgba(4,4,8,0.97)';
+  ctx.beginPath(); ctx.ellipse(0,8,11,20,0,0,TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(0,-14,7,0,TAU); ctx.fill();
+  ctx.fillStyle = lit ? '#ffffff' : 'rgba(255,255,255,0.85)';
+  ctx.beginPath(); ctx.arc(-2.5,-15,1.8,0,TAU); ctx.arc(2.5,-15,1.8,0,TAU); ctx.fill();
+  ctx.restore();
+}
+
+const darkCanvas = document.createElement('canvas');
+const dctx = darkCanvas.getContext('2d');
+
+function draw(){
+  ctx.clearRect(0,0,VW,VH);
+  const t = performance.now()/1000;
+  const shX = shake>0 ? rand(-shake,shake) : 0;
+  const shY = shake>0 ? rand(-shake,shake) : 0;
+  ctx.save();
+  ctx.translate(-cam.x+shX, -cam.y+shY);
+
+  // ground: asphalt with subtle grid
+  ctx.fillStyle = '#14161f';
+  ctx.fillRect(cam.x-40, cam.y-40, VW+80, VH+80);
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)'; ctx.lineWidth=1;
+  ctx.beginPath();
+  for(let gx=Math.floor(cam.x/TILE)*TILE; gx<cam.x+VW+TILE; gx+=TILE){ ctx.moveTo(gx,cam.y-40); ctx.lineTo(gx,cam.y+VH+40); }
+  for(let gy=Math.floor(cam.y/TILE)*TILE; gy<cam.y+VH+TILE; gy+=TILE){ ctx.moveTo(cam.x-40,gy); ctx.lineTo(cam.x+VW+40,gy); }
+  ctx.stroke();
+  // street center lines
+  ctx.strokeStyle='rgba(255,209,102,0.10)'; ctx.lineWidth=3; ctx.setLineDash([18,22]);
+  ctx.beginPath(); ctx.moveTo(0, 19*TILE+16); ctx.lineTo(WORLD_W, 19*TILE+16); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(22*TILE+16, 0); ctx.lineTo(22*TILE+16, WORLD_H); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // buildings
+  for(const [tx,ty,tw,th] of buildings){
+    const x=tx*TILE,y=ty*TILE,w=tw*TILE,h=th*TILE;
+    if(x+w<cam.x-60||x>cam.x+VW+60||y+h<cam.y-60||y>cam.y+VH+60) continue;
+    ctx.fillStyle='#1d2030'; ctx.fillRect(x,y,w,h);
+    ctx.fillStyle='#262a3d'; ctx.fillRect(x,y,w,6);
+    ctx.strokeStyle='rgba(0,0,0,0.6)'; ctx.lineWidth=2; ctx.strokeRect(x,y,w,h);
+    // windows
+    for(let wy=y+12; wy<y+h-10; wy+=18) for(let wx=x+10; wx<x+w-10; wx+=20){
+      const on = Math.sin(wx*12.9898+wy*78.233)*43758.5453 % 1 > 0.25;
+      ctx.fillStyle = on ? 'rgba(255,209,102,0.5)' : 'rgba(10,12,20,0.8)';
+      ctx.fillRect(wx,wy,9,11);
+    }
+  }
+  // trees
+  for(const [tx,ty] of trees){
+    const x=tx*TILE+16, y=ty*TILE+16;
+    ctx.fillStyle='#3a2a1a'; ctx.fillRect(x-3,y-2,6,12);
+    ctx.fillStyle='#1e3a24';
+    ctx.beginPath(); ctx.arc(x,y-8,13,0,TAU); ctx.fill();
+    ctx.fillStyle='#26502f';
+    ctx.beginPath(); ctx.arc(x-5,y-12,8,0,TAU); ctx.arc(x+6,y-10,7,0,TAU); ctx.fill();
+  }
+  // benches
+  ctx.fillStyle='#4a3520';
+  for(const [tx,ty] of benches){ ctx.fillRect(tx*TILE, ty*TILE, 30, 10); }
+  // lamps (pole + head)
+  for(const [tx,ty] of lamps){
+    const x=tx*TILE+16, y=ty*TILE+16;
+    ctx.fillStyle='#333'; ctx.fillRect(x-2,y-2,4,4);
+    ctx.fillStyle='rgba(255,220,150,0.9)';
+    ctx.beginPath(); ctx.arc(x,y,4,0,TAU); ctx.fill();
+  }
+
+  // exit mirror
+  const m = exitMirror;
+  ctx.save(); ctx.translate(m.x, m.y);
+  ctx.fillStyle = m.open ? '#7a5cff' : '#3a3f55';
+  ctx.beginPath(); ctx.ellipse(0,0,20,30,0,0,TAU); ctx.fill();
+  ctx.fillStyle = m.open ? 'rgba(200,180,255,0.9)' : 'rgba(120,130,170,0.35)';
+  ctx.beginPath(); ctx.ellipse(0,0,14,24,0,0,TAU); ctx.fill();
+  if(m.open){
+    ctx.strokeStyle=`rgba(160,120,255,${0.5+0.5*Math.sin(t*4)})`; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.ellipse(0,0,22,32,0,0,TAU); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle='rgba(200,205,230,0.6)'; ctx.font='11px Courier New'; ctx.textAlign='center';
+  ctx.fillText(m.open ? 'EXIT' : 'MIRROR (sealed)', m.x, m.y+48);
+
+  // tapes
+  for(const tp of tapes){
+    if(tp.got) continue;
+    const bob = Math.sin(t*2+tp.x)*3;
+    ctx.save(); ctx.translate(tp.x, tp.y+bob);
+    ctx.fillStyle='#ffd166';
+    ctx.fillRect(-9,-6,18,12);
+    ctx.fillStyle='#0a0c14'; ctx.fillRect(-5,-3,10,6);
+    ctx.fillStyle='#ffd166'; ctx.beginPath(); ctx.arc(0,0,2,0,TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  // ghosts (drawn before darkness so light reveals them)
+  for(const g of ghosts){
+    const lit = inFlashlight(g);
+    if(g.kind==='daisy') drawDaisy(g.x,g.y,t);
+    else if(g.kind==='j3cu') drawJ3CU(g.x,g.y,t);
+    else drawWatcher(g.x,g.y,t,lit);
+    // floating name tags — the ghosts still wear theirs
+    ctx.fillStyle='rgba(200,205,230,0.55)'; ctx.font='10px Courier New'; ctx.textAlign='center';
+    ctx.fillText(g.kind==='watcher' ? '??????' : g.name, g.x, g.y-36);
+  }
+
+  // player (blink when invulnerable)
+  if(!(player.invuln>0 && Math.floor(t*10)%2===0)){
+    drawGorilla(player, t);
+  }
+  // dust particles
+  for(const pt of particles){
+    ctx.fillStyle = `rgba(185,180,165,${clamp(pt.life/pt.max,0,1)*0.5})`;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, TAU); ctx.fill();
+  }
+  // flashlight body glow
+  ctx.fillStyle='rgba(255,240,190,0.10)';
+  ctx.beginPath(); ctx.arc(player.x,player.y,26,0,TAU); ctx.fill();
+
+  ctx.restore(); // end world transform
+
+  /* ---- darkness overlay ---- */
+  darkCanvas.width=VW; darkCanvas.height=VH;
+  dctx.clearRect(0,0,VW,VH);
+  dctx.globalCompositeOperation='source-over';
+  dctx.fillStyle='rgba(3,3,10,0.93)';
+  dctx.fillRect(0,0,VW,VH);
+  dctx.globalCompositeOperation='destination-out';
+  const punch=(x,y,r,alpha)=>{
+    const gr=dctx.createRadialGradient(x,y,0,x,y,r);
+    gr.addColorStop(0,`rgba(0,0,0,${alpha})`); gr.addColorStop(1,'rgba(0,0,0,0)');
+    dctx.fillStyle=gr; dctx.beginPath(); dctx.arc(x,y,r,0,TAU); dctx.fill();
+  };
+  // lamps
+  for(const [tx,ty] of lamps) punch(tx*TILE+16-cam.x, ty*TILE+16-cam.y, 90, 0.55);
+  // tapes glow
+  for(const tp of tapes) if(!tp.got) punch(tp.x-cam.x, tp.y-cam.y, 60, 0.7);
+  // mirror
+  punch(exitMirror.x-cam.x, exitMirror.y-cam.y, exitMirror.open?110:50, 0.6);
+  // player aura
+  punch(player.x-cam.x, player.y-cam.y, 70, 0.5);
+  // flashlight cone
+  const a = flashAngle();
+  const fx = player.x-cam.x, fy = player.y-cam.y;
+  const coneLen=300, half=0.42;
+  const grad = dctx.createRadialGradient(fx,fy,20,fx,fy,coneLen);
+  grad.addColorStop(0,'rgba(0,0,0,0.95)'); grad.addColorStop(1,'rgba(0,0,0,0)');
+  dctx.fillStyle=grad;
+  dctx.beginPath(); dctx.moveTo(fx,fy);
+  dctx.arc(fx,fy,coneLen,a-half,a+half); dctx.closePath(); dctx.fill();
+  ctx.drawImage(darkCanvas,0,0);
+
+  // flashlight warm tint
+  ctx.save(); ctx.globalCompositeOperation='lighter';
+  const tint = ctx.createRadialGradient(fx,fy,10,fx,fy,coneLen);
+  tint.addColorStop(0,'rgba(255,230,160,0.10)'); tint.addColorStop(1,'rgba(255,230,160,0)');
+  ctx.fillStyle=tint;
+  ctx.beginPath(); ctx.moveTo(fx,fy); ctx.arc(fx,fy,coneLen,a-half,a+half); ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  drawHUD(t);
+  if(state==='jumpscare') drawJumpscare(t);
+}
+
+function drawHUD(t){
+  // top-left: tapes + lives
+  ctx.fillStyle='rgba(5,6,12,0.65)'; ctx.fillRect(12,12,240,74);
+  ctx.strokeStyle='rgba(122,92,255,0.5)'; ctx.strokeRect(12,12,240,74);
+  ctx.textAlign='left'; ctx.font='bold 15px Courier New';
+  ctx.fillStyle='#ffd166';
+  ctx.fillText(`▶ TAPES ${collected}/${TAPES.length}`, 22, 36);
+  ctx.fillStyle='#ff4d6d';
+  ctx.fillText('♥'.repeat(Math.max(0,lives)) + '♡'.repeat(Math.max(0,3-lives)), 22, 60);
+  ctx.fillStyle='#8f94b8'; ctx.font='12px Courier New';
+  ctx.fillText(`TIME ${elapsed.toFixed(1)}s`, 150, 60);
+  // stamina bar
+  ctx.fillStyle='rgba(255,255,255,0.12)'; ctx.fillRect(22,70,220,6);
+  ctx.fillStyle = player.stamina>0.25 ? '#7a5cff' : '#ff4d6d';
+  ctx.fillRect(22,70,220*player.stamina,6);
+
+  // ghost proximity warning
+  let nearest=1e9, nearGhost=null;
+  for(const g of ghosts){ const d=dist(g,player); if(d<nearest){nearest=d;nearGhost=g;} }
+  if(nearest<220 && state==='play'){
+    const alpha = clamp(1-nearest/220,0,1)*(0.6+0.4*Math.sin(t*10));
+    ctx.fillStyle=`rgba(255,45,85,${alpha})`;
+    ctx.font='bold 16px Courier New'; ctx.textAlign='center';
+    ctx.fillText(`⚠ ${nearGhost.name} IS CLOSE ⚠`, VW/2, 34);
+  }
+
+  // minimap
+  const mm=150, mx=VW-mm-12, my=VH-mm-12, s=mm/WORLD_W;
+  ctx.fillStyle='rgba(5,6,12,0.7)'; ctx.fillRect(mx,my,mm,mm);
+  ctx.strokeStyle='rgba(122,92,255,0.5)'; ctx.strokeRect(mx,my,mm,mm);
+  ctx.fillStyle='#ffd166';
+  for(const tp of tapes) if(!tp.got){ ctx.fillRect(mx+tp.x*s-2, my+tp.y*s-2, 4,4); }
+  ctx.fillStyle = exitMirror.open ? '#b49aff' : '#565b7a';
+  ctx.fillRect(mx+exitMirror.x*s-3, my+exitMirror.y*s-3, 6,6);
+  for(const g of ghosts){
+    if(dist(g,player)<320){
+      ctx.fillStyle = g.kind==='watcher' ? '#ffffff' : '#ff4d6d';
+      ctx.fillRect(mx+g.x*s-2, my+g.y*s-2, 4,4);
+    }
+  }
+  ctx.fillStyle='#ffffff';
+  ctx.beginPath(); ctx.arc(mx+player.x*s, my+player.y*s, 3.5, 0, TAU); ctx.fill();
+
+  // vignette pulse when hurt / low lives
+  if(lives===1 && state==='play'){
+    const vg = ctx.createRadialGradient(VW/2,VH/2,VH*0.35,VW/2,VH/2,VH*0.75);
+    vg.addColorStop(0,'rgba(255,0,40,0)'); vg.addColorStop(1,`rgba(255,0,40,${0.12+0.08*Math.sin(t*5)})`);
+    ctx.fillStyle=vg; ctx.fillRect(0,0,VW,VH);
+  }
+}
+
+function drawJumpscare(t){
+  // fullscreen scare face
+  ctx.fillStyle='rgba(0,0,0,0.88)'; ctx.fillRect(0,0,VW,VH);
+  const cx=VW/2+rand(-8,8), cy=VH/2+rand(-8,8), s=Math.min(VW,VH)/300;
+  ctx.save(); ctx.translate(cx,cy); ctx.scale(s,s);
+  ctx.fillStyle='#e8e6ff';
+  ctx.beginPath(); ctx.ellipse(0,0,70,90,0,0,TAU); ctx.fill();
+  ctx.fillStyle='#0a0a12';
+  ctx.beginPath(); ctx.ellipse(0,-30,60,40,0,Math.PI,TAU); ctx.fill();
+  ctx.fillRect(-60,-30,14,90); ctx.fillRect(46,-30,14,90);
+  ctx.fillStyle='#000';
+  ctx.beginPath(); ctx.ellipse(-26,-8,13,20,0,0,TAU); ctx.ellipse(26,-8,13,20,0,0,TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0,42,16,26,0,0,TAU); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle='#ff4d6d'; ctx.font='bold 30px Courier New'; ctx.textAlign='center';
+  ctx.fillText(`TAGGED BY ${jumpscareGhost.name}`, VW/2, VH-60);
+}
+
+/* ---------------- main loop ---------------- */
+let last=performance.now();
+function loop(now){
+  const dt = Math.min(0.05,(now-last)/1000); last=now;
+  if(state==='jumpscare') updateJumpscare(dt);
+  else update(dt);
+  if(state!=='menu') draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
