@@ -6,10 +6,10 @@ import * as THREE from 'three';
 import { addBox, addRamp, addCylinder, addRing, clearColliders, WORLD_R } from './physics.js';
 
 // ---------- seeded RNG so the forest is the same every visit ----------
-function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+export function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 // ---------- pixel textures ----------
-function canvasTex(w, h, draw, repeat=[1,1]){
+export function canvasTex(w, h, draw, repeat=[1,1]){
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); draw(g, w, h);
   const t = new THREE.CanvasTexture(c);
@@ -18,7 +18,7 @@ function canvasTex(w, h, draw, repeat=[1,1]){
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-function px(g, x, y, r, gg, b){ g.fillStyle = `rgb(${r|0},${gg|0},${b|0})`; g.fillRect(x, y, 1, 1); }
+export function px(g, x, y, r, gg, b){ g.fillStyle = `rgb(${r|0},${gg|0},${b|0})`; g.fillRect(x, y, 1, 1); }
 
 const grassTex = canvasTex(32, 32, (g, w, h) => {
   for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){
@@ -78,14 +78,14 @@ export const MAT = {
   white: new THREE.MeshLambertMaterial({ color:0xf2f2f2, flatShading:true }),
 };
 
-function mesh(geo, mat, x=0, y=0, z=0, cast=true, recv=true){
+export function mesh(geo, mat, x=0, y=0, z=0, cast=true, recv=true){
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = recv;
   return m;
 }
 
 // solid wood box with collider
-function woodBox(scene, x, y, z, hx, hy, hz, mat=MAT.wood, yaw=0, collide=true){
+export function woodBox(scene, x, y, z, hx, hy, hz, mat=MAT.wood, yaw=0, collide=true){
   const m = mesh(new THREE.BoxGeometry(hx*2, hy*2, hz*2), mat, x, y, z);
   m.rotation.y = yaw;
   scene.add(m);
@@ -93,17 +93,15 @@ function woodBox(scene, x, y, z, hx, hy, hz, mat=MAT.wood, yaw=0, collide=true){
   return m;
 }
 
-// ============================================================
-export function buildWorld(scene){
-  clearColliders();
-  const rng = mulberry32(1337);
-  const R = (a, b) => a + rng()*(b-a);
-  const L = {}; // landmarks
 
+// ============================================================
+//  shared builders (used by the Forest and the Canyons)
+// ============================================================
+export function buildAtmosphere(scene, P){
   // ---------- sky dome ----------
   const skyUniforms = {
-    top:     { value:new THREE.Color(0x5fa8e6) },
-    horizon: { value:new THREE.Color(0xd6ebf4) },
+    top:     { value:new THREE.Color(P.top) },
+    horizon: { value:new THREE.Color(P.hor) },
   };
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(450, 24, 12),
@@ -118,13 +116,13 @@ export function buildWorld(scene){
   );
   sky.renderOrder = -1;
   scene.add(sky);
-  scene.fog = new THREE.Fog(0xd6ebf4, 30, 150);
-  scene.background = new THREE.Color(0xd6ebf4);
+  scene.fog = new THREE.Fog(P.hor, P.fogNear, P.fogFar);
+  scene.background = new THREE.Color(P.hor);
 
   // ---------- lights ----------
-  const hemi = new THREE.HemisphereLight(0xd4ecff, 0x55683a, 1.15);
+  const hemi = new THREE.HemisphereLight(P.hemiSky, P.hemiGround, P.hemiInt ?? 1.15);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff0d6, 2.5);
+  const sun = new THREE.DirectionalLight(P.sun, P.sunInt ?? 2.5);
   sun.position.set(38, 80, 22);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -132,48 +130,36 @@ export function buildWorld(scene){
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;
   scene.add(sun); scene.add(sun.target);
 
-  // ---------- ground ----------
-  const groundGeo = new THREE.PlaneGeometry(150, 150, 60, 60);
-  groundGeo.rotateX(-Math.PI/2);
-  const colors = [];
-  const pos = groundGeo.attributes.position;
-  for(let i = 0; i < pos.count; i++){
-    const x = pos.getX(i), z = pos.getZ(i);
-    const n = Math.sin(x*0.13)*Math.cos(z*0.11) + Math.sin(x*0.05+z*0.07)*0.6;
-    const v = 0.88 + n*0.08 + rng()*0.06;
-    colors.push(v, v*(1+n*0.03), v*0.95);
-    if(Math.hypot(x, z) > WORLD_R + 6) pos.setY(i, (rng()*0.6) + (Math.hypot(x,z)-WORLD_R-6)*0.08);
+  const calm = { top:new THREE.Color(P.top), hor:new THREE.Color(P.hor), sun:new THREE.Color(P.sun), hemi:new THREE.Color(P.hemiSky) };
+  const dread = { top:new THREE.Color(P.dTop), hor:new THREE.Color(P.dHor), sun:new THREE.Color(P.dSun), hemi:new THREE.Color(P.dHemi) };
+  const tmpC = new THREE.Color();
+  const sunI = P.sunInt ?? 2.5, hemiI = P.hemiInt ?? 1.15;
+  function setDread(k, flicker=0){
+    skyUniforms.top.value.copy(calm.top).lerp(dread.top, k);
+    skyUniforms.horizon.value.copy(calm.hor).lerp(dread.hor, k);
+    tmpC.copy(calm.hor).lerp(dread.hor, k);
+    scene.fog.color.copy(tmpC); scene.background.copy(tmpC);
+    scene.fog.near = P.fogNear*(1 - 0.8*k); scene.fog.far = P.fogFar - (P.fogFar - 50)*k;
+    sun.color.copy(calm.sun).lerp(dread.sun, k);
+    sun.intensity = (sunI - (sunI-0.3)*k) * (1 - flicker);
+    hemi.color.copy(calm.hemi).lerp(dread.hemi, k);
+    hemi.intensity = hemiI - (hemiI-0.35)*k;
   }
-  groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  groundGeo.computeVertexNormals();
-  const groundMat = MAT.grass.clone(); groundMat.vertexColors = true;
-  const ground = mesh(groundGeo, groundMat, 0, 0, 0, false, true);
-  scene.add(ground);
+  return { sun, hemi, skyUniforms, setDread };
+}
 
-  // dirt paths (stump door → treehouse ramp, → siren, → gazebo)
-  const path = (x0, z0, x1, z1, w=2.2) => {
-    const len = Math.hypot(x1-x0, z1-z0);
-    const m = mesh(new THREE.PlaneGeometry(w, len), MAT.dirt, (x0+x1)/2, 0.015, (z0+z1)/2, false, true);
-    m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI/2, Math.atan2(x1-x0, z1-z0), 0);
-    scene.add(m);
-  };
-  path(0, 22, -2, 10); path(-2, 10, -8.5, 18.5); path(-2, 10, 14, 12); path(-2, 10, 4, -2);
-  path(-21, 30, -23, 22); path(-2, 10, -24, 17, 1.8); path(4, -2, -36, 1, 1.8);
-
-  // ============================================================
-  //  THE STUMP — spawn room with computer, mirror, leaderboard
-  // ============================================================
-  const S = { x:0, z:30, rOut:7, rIn:6.2, h:6 };
+// the round spawn room: computer, leaderboard, mirror (Forest = the stump)
+export function buildSpawnRoom(scene, L, S, { wall, collideMat='bark', roofMats, label, mapName, roots=false }){
   L.stump = S;
   const doorA = -Math.PI/2, doorHalf = 0.24;   // door faces -Z (toward the forest)
-  addRing(S.x, S.z, S.rIn, S.rOut, 0, S.h, [[doorA, doorHalf]], 'bark');
+  addRing(S.x, S.z, S.rIn, S.rOut, 0, S.h, [[doorA, doorHalf]], collideMat);
   const theta0 = Math.PI + doorHalf, thetaLen = Math.PI*2 - doorHalf*2;
-  const outer = mesh(new THREE.CylinderGeometry(S.rOut, S.rOut+0.5, S.h, 16, 1, true, theta0, thetaLen), MAT.stumpBark, S.x, S.h/2, S.z);
-  const inner = mesh(new THREE.CylinderGeometry(S.rIn, S.rIn, S.h, 16, 1, true, theta0, thetaLen), MAT.stumpBark, S.x, S.h/2, S.z);
+  const outer = mesh(new THREE.CylinderGeometry(S.rOut, S.rOut+0.5, S.h, 16, 1, true, theta0, thetaLen), wall, S.x, S.h/2, S.z);
+  const inner = mesh(new THREE.CylinderGeometry(S.rIn, S.rIn, S.h, 16, 1, true, theta0, thetaLen), wall, S.x, S.h/2, S.z);
   scene.add(outer, inner);
   // roof (tree rings on top), walkable
   addCylinder(S.x, S.z, S.rOut+0.3, S.h, S.h+0.5, 'wood');
-  const roof = mesh(new THREE.CylinderGeometry(S.rOut+0.3, S.rOut+0.3, 0.5, 16), [MAT.bark, MAT.rings, MAT.wood], S.x, S.h+0.25, S.z);
+  const roof = mesh(new THREE.CylinderGeometry(S.rOut+0.3, S.rOut+0.3, 0.5, 16), roofMats, S.x, S.h+0.25, S.z);
   scene.add(roof);
   const ceiling = mesh(new THREE.CircleGeometry(S.rIn, 16), MAT.darkWood, S.x, S.h-0.01, S.z, false, false);
   ceiling.rotation.x = Math.PI/2; scene.add(ceiling);
@@ -187,7 +173,7 @@ export function buildWorld(scene){
     j.rotation.y = -a; scene.add(j);
   }
   // roots
-  for(let i = 0; i < 9; i++){
+  if(roots) for(let i = 0; i < 9; i++){
     const a = i/9*Math.PI*2 + 0.3;
     if(Math.abs(Math.atan2(Math.sin(a-doorA), Math.cos(a-doorA))) < 0.5) continue;
     const r = mesh(new THREE.ConeGeometry(1.1, 4, 5), MAT.bark, S.x+Math.cos(a)*(S.rOut+1.1), 0.5, S.z+Math.sin(a)*(S.rOut+1.1));
@@ -234,7 +220,7 @@ export function buildWorld(scene){
     g.fillStyle = '#101418'; g.fillRect(0, 0, 192, 160);
     g.fillStyle = '#fff'; g.font = 'bold 11px monospace';
     g.fillText(`ROOM ID: ${roomCode}`, 8, 16);
-    g.fillText('FOREST   PLAYERS: ' + entries.length + '/10', 8, 30);
+    g.fillText(mapName + '   PLAYERS: ' + entries.length + '/10', 8, 30);
     g.fillStyle = '#555'; g.fillRect(8, 36, 176, 1);
     entries.forEach((e, i) => {
       const y = 52 + i*15;
@@ -254,10 +240,61 @@ export function buildWorld(scene){
 
   // "FOREST" sign above the door, outside
   const signC = document.createElement('canvas'); signC.width = 96; signC.height = 24;
-  { const g = signC.getContext('2d'); g.fillStyle = '#5a3b22'; g.fillRect(0, 0, 96, 24); g.fillStyle = '#ffe9b0'; g.font = 'bold 14px monospace'; g.textAlign = 'center'; g.fillText('THE STUMP', 48, 17); }
+  { const g = signC.getContext('2d'); g.fillStyle = '#5a3b22'; g.fillRect(0, 0, 96, 24); g.fillStyle = '#ffe9b0'; g.font = 'bold 14px monospace'; g.textAlign = 'center'; g.fillText(label, 48, 17); }
   const signT = new THREE.CanvasTexture(signC); signT.magFilter = THREE.NearestFilter; signT.colorSpace = THREE.SRGBColorSpace;
   const sign = mesh(new THREE.PlaneGeometry(3, 0.75), new THREE.MeshLambertMaterial({ map:signT }), S.x, S.h-1.0, S.z-S.rOut-0.32, false, false);
   sign.rotation.y = Math.PI; scene.add(sign);
+
+  return { drawScreen, drawLeaderboard, light:stumpLight };
+}
+
+// ============================================================
+export function buildWorld(scene){
+  clearColliders();
+  const rng = mulberry32(1337);
+  const R = (a, b) => a + rng()*(b-a);
+  const L = {}; // landmarks
+
+  const atmo = buildAtmosphere(scene, {
+    top:0x5fa8e6, hor:0xd6ebf4, sun:0xfff0d6, hemiSky:0xd4ecff, hemiGround:0x55683a,
+    dTop:0x1b0d10, dHor:0x3d1c1e, dSun:0xff6040, dHemi:0x60383a, fogNear:30, fogFar:150,
+  });
+  const { sun, hemi } = atmo;
+
+  // ---------- ground ----------
+  const groundGeo = new THREE.PlaneGeometry(150, 150, 60, 60);
+  groundGeo.rotateX(-Math.PI/2);
+  const colors = [];
+  const pos = groundGeo.attributes.position;
+  for(let i = 0; i < pos.count; i++){
+    const x = pos.getX(i), z = pos.getZ(i);
+    const n = Math.sin(x*0.13)*Math.cos(z*0.11) + Math.sin(x*0.05+z*0.07)*0.6;
+    const v = 0.88 + n*0.08 + rng()*0.06;
+    colors.push(v, v*(1+n*0.03), v*0.95);
+    if(Math.hypot(x, z) > WORLD_R + 6) pos.setY(i, (rng()*0.6) + (Math.hypot(x,z)-WORLD_R-6)*0.08);
+  }
+  groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  groundGeo.computeVertexNormals();
+  const groundMat = MAT.grass.clone(); groundMat.vertexColors = true;
+  const ground = mesh(groundGeo, groundMat, 0, 0, 0, false, true);
+  scene.add(ground);
+
+  // dirt paths (stump door → treehouse ramp, → siren, → gazebo)
+  const path = (x0, z0, x1, z1, w=2.2) => {
+    const len = Math.hypot(x1-x0, z1-z0);
+    const m = mesh(new THREE.PlaneGeometry(w, len), MAT.dirt, (x0+x1)/2, 0.015, (z0+z1)/2, false, true);
+    m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI/2, Math.atan2(x1-x0, z1-z0), 0);
+    scene.add(m);
+  };
+  path(0, 22, -2, 10); path(-2, 10, -8.5, 18.5); path(-2, 10, 14, 12); path(-2, 10, 4, -2);
+  path(-21, 30, -23, 22); path(-2, 10, -24, 17, 1.8); path(4, -2, -36, 1, 1.8);
+
+  // ============================================================
+  //  THE STUMP — spawn room with computer, mirror, leaderboard
+  // ============================================================
+  const S = { x:0, z:30, rOut:7, rIn:6.2, h:6 };
+  const room = buildSpawnRoom(scene, L, S, { wall:MAT.stumpBark, collideMat:'bark', roofMats:[MAT.bark, MAT.rings, MAT.wood], label:'THE STUMP', mapName:'FOREST', roots:true });
+  const { drawScreen, drawLeaderboard, light:stumpLight } = room;
 
   // ---------- stump ramp (down the west side to the gazebo) ----------
   const rampTop = { x:S.x-6.9, y:S.h+0.5, z:S.z }, rampFoot = { x:S.x-21, y:0, z:S.z };
@@ -585,19 +622,8 @@ export function buildWorld(scene){
   // ============================================================
   //  atmosphere control
   // ============================================================
-  const calm = { top:new THREE.Color(0x5fa8e6), hor:new THREE.Color(0xd6ebf4), sun:new THREE.Color(0xfff0d6), hemi:new THREE.Color(0xd4ecff) };
-  const dread = { top:new THREE.Color(0x1b0d10), hor:new THREE.Color(0x3d1c1e), sun:new THREE.Color(0xff6040), hemi:new THREE.Color(0x60383a) };
-  const tmpC = new THREE.Color();
   function setDread(k, flicker=0){
-    skyUniforms.top.value.copy(calm.top).lerp(dread.top, k);
-    skyUniforms.horizon.value.copy(calm.hor).lerp(dread.hor, k);
-    tmpC.copy(calm.hor).lerp(dread.hor, k);
-    scene.fog.color.copy(tmpC); scene.background.copy(tmpC);
-    scene.fog.near = 30 - 24*k; scene.fog.far = 150 - 100*k;
-    sun.color.copy(calm.sun).lerp(dread.sun, k);
-    sun.intensity = (2.5 - 2.2*k) * (1 - flicker);
-    hemi.color.copy(calm.hemi).lerp(dread.hemi, k);
-    hemi.intensity = 1.15 - 0.8*k;
+    atmo.setDread(k, flicker);
     stumpLight.intensity = 30 * (1 - flicker*0.9);
     cloudMat.emissiveIntensity = 0.35*(1-k);
   }
@@ -629,6 +655,19 @@ export function buildWorld(scene){
     for(const a of L.areas) if(L.inArea(a, x, y, z)) return a;
     return { id:'forest', name:'THE FOREST' };
   };
+
+  L.menuGhost = { x:G.x, y:1.25, z:G.z };
+  L.attract = { x:T.x, y:7, z:T.z + 10, r:26, h:12 };
+  L.perches = [
+    { x:S.x, y:S.h+0.5+0.95, z:S.z },                 // on top of the stump
+    { x:T.x-4.25, y:T.deckY+3.0+0.95, z:T.z-4.5 },     // treehouse hut roof
+    { x:SI.x, y:7.8+0.4+0.95, z:SI.z+0.6 },            // beside the siren horn
+    { x:P.x+2, y:P.deckY+0.95, z:P.z+2 },              // far platform
+    { x:G.x, y:4.6+0.95, z:G.z },                      // gazebo roof
+  ];
+  L.prefs = { banshee:'treehouse', pbbv:'bridge', daisy:'gazebo', j3vu:'tutorial', statue:'rocks' };
+  L.pbbvPath = [ { x:-2, y:0.95, z:14 }, { x:SI.x-1.2, y:0.95, z:SI.z-1.2, pause:5, sign:true }, { x:T.x-4.5, y:0.95, z:17 }, { x:T.x-4.5, y:T.deckY+0.95, z:T.z+6 }, { x:T.x+6, y:T.deckY+0.95, z:-12 } ];
+  L.mapName = 'FOREST';
 
   return { landmarks:L, tapeSpots, bananaSpots, setDread, update, followSun, drawLeaderboard, drawScreen, sun, hemi };
 }

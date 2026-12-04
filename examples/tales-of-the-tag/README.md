@@ -86,6 +86,64 @@ These landmarks are laid out like the classic map:
 - The big **treehouse**, the **rope bridge**, and the far platform.
 - The **siren** pole, the **tutorial** fence, the fallen log, and the north rocks.
 
+## The Canyon
+
+Pick **CANYON** on the menu (or open `index.html?map=canyon`). The map is modelled on the real Canyon,
+which is based on Antelope Canyon:
+
+- **Walls:** banded orange and red sandstone with flowing stripes.
+- **Floor:** a lower slot maze of narrow corridors (wall-jump or climb out).
+- **Upper level:** mesas reached by ramps.
+- **Props:** clay huts with octagonal tables and salt lamps cut into the west wall, wooden mine scaffolding in the middle, a rope bridge, overhead ropes and blue ziplines on the rim, cacti, crates, barrels and gas lamps, and the tunnel at the back.
+- **Sound:** the ambience swaps birds for gusting wind, a whistling draft, falling pebbles and a distant hawk.
+
+Every ghost works here. Each one has a canyon haunt:
+
+| Ghost | Canyon haunt |
+|---|---|
+| Banshee | the huts |
+| PBBV | the bridge |
+| Daisy | the arch |
+| J3VU | the tunnel |
+| Statue / RUN | the slot maze |
+| Warning Bot | the siren |
+
+## Sightings (the uncanny part)
+
+Sightings follow the patterns from real ghost videos. **It looks like a normal player in its real
+colour, but it moves wrong.**
+
+**Every ghost**
+- **Stillness:** arms hang dead at its sides. Its body never moves, but its head follows you, all the way around if you circle it. If you stare back, the head slowly tilts and the neck starts to stretch.
+- **Name and lobby:** its name tag is scrambled. Walk up to it and you hear *"it left the lobby"*. Look away and it's simply gone.
+- **Lag and glitches:** lag waves freeze your screen with a stuck-audio buzz. When it's near, the world goes quiet and your ears ring.
+- **Generic sightings:**
+  - a figure stands right behind you
+  - it copies your arm movements
+  - a T-pose
+  - a head spin
+  - it sinks into the ground and reloads
+  - it walks with frame skips
+  - it perches high up, watching
+
+**Per-ghost sightings**
+- **Daisy09:** walks its route singing in a computer voice, then points.
+- **PBBV:**
+  - walks to the siren and holds up a hand triangle, then paces the bridge back and forth *as if waiting*
+  - mutters in a deep, raspy voice
+  - answers the spirit box with **head nods**
+  - its catch screen is the **red-eyed loading monke**
+- **J3VU:** closer every time you look away, then your monke's colour changes on its own.
+- **Banshee:** stands with its back to you, then says your name and where you are.
+- **Warning Bot:** stands at the siren with its arms bent at right angles.
+- **Tiptoe:** fake-crashes your game, and when you "reconnect", it's standing there.
+- **Statue:** creeps closer between your blinks.
+- **RUN:** a black shape that crosses at the edge of your vision. Getting caught shows a ban screen.
+- **Echo:** stands in the mirror behind you.
+
+The leaderboard and siren evidence now log themselves when you witness them. Be in the stump during
+a leaderboard glitch, or within earshot of a self-triggered siren.
+
 ## The ghosts
 
 | Ghost | Evidence | Folklore tells (manifestations and hunts) |

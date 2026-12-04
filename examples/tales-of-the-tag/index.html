@@ -93,7 +93,22 @@
   .jfoot { grid-column: span 2; display: flex; justify-content: space-between; align-items: center; padding: 10px 22px; border-top: 3px dashed #a8946b; font-size: 12px; }
   .jfoot .btn { font-size: 14px; padding: 6px 18px; }
 
-  #diffs { display: flex; gap: 8px; margin-bottom: 14px; }
+  #diffs, #maps { display: flex; gap: 8px; margin-bottom: 12px; }
+  .mapb { pointer-events: auto; cursor: pointer; font: inherit; font-weight: 900; font-size: 15px; padding: 8px 18px; color: #fff; background: rgba(0,0,0,.55); border: 3px solid #000; text-transform: uppercase; }
+  .mapb.on { background: #2f7aae; box-shadow: inset 0 0 0 2px #a8dcff; }
+  .mapb[data-m="canyon"].on { background: #c0662f; box-shadow: inset 0 0 0 2px #ffd0a0; }
+  .mapb small { display: block; font-size: 10px; opacity: .8; }
+
+  /* fake crash / ban / loading face */
+  #crash { background: #000; z-index: 50; font-family: system-ui, sans-serif; }
+  #crash .c1 { font-size: 20px; color: #ddd; font-weight: 600; }
+  #crash .c2 { margin-top: 10px; font-size: 14px; color: #888; }
+  #ban { background: #000; z-index: 50; }
+  #ban .b1 { font-size: clamp(28px, 5vw, 54px); color: #ff3030; }
+  #ban .b2 { margin-top: 14px; font-size: 16px; color: #ddd; line-height: 1.7; }
+  #loadface { background: #000; z-index: 50; }
+  #loadfaceCanvas { width: min(46vh, 60vw); height: min(46vh, 60vw); image-rendering: pixelated; }
+  #loadface .l1 { margin-top: 18px; font-size: 16px; color: #aaa; letter-spacing: 4px; }
   .diff { pointer-events: auto; cursor: pointer; font: inherit; font-weight: 900; font-size: 13px; padding: 8px 14px; color: #fff; background: rgba(0,0,0,.55); border: 3px solid #000; text-transform: uppercase; }
   .diff.on { background: #7a2fae; box-shadow: inset 0 0 0 2px #d7b4ff; }
   .diff small { display: block; font-size: 10px; opacity: .8; font-weight: 700; }
@@ -136,7 +151,11 @@
 
 <div id="menu" class="overlay">
   <h1 class="px">TALES OF<br>THE <span>TAG</span></h1>
-  <div class="sub px">Something is haunting this private forest lobby. Investigate the map with your gear, gather evidence, and figure out WHICH ghost it is before it learns your name.</div>
+  <div class="sub px">Something is haunting this private lobby. Investigate the map with your gear, gather evidence, and figure out WHICH ghost it is before it learns your name.</div>
+  <div id="maps">
+    <button class="mapb" data-m="forest">FOREST<small>the stump · treehouse · bridge</small></button>
+    <button class="mapb" data-m="canyon">CANYON<small>slot maze · clay huts · the mine</small></button>
+  </div>
   <div id="diffs">
     <button class="diff" data-d="amateur">AMATEUR<small>3 lives · evidence auto-logged</small></button>
     <button class="diff on" data-d="intermediate">INTERMEDIATE<small>3 lives · 10 min</small></button>
@@ -176,6 +195,19 @@
     <div class="jpage"><h2 class="px">GHOSTS</h2><div id="jGhosts"></div><div id="jInfo"></div><div id="jGuess" class="px"></div></div>
     <div class="jfoot"><span>Every ghost leaves exactly 3 evidences. The ghost keeps moving while you read!</span><button id="jClose" class="btn">CLOSE [J]</button></div>
   </div>
+</div>
+
+<div id="crash" class="overlay hidden">
+  <div class="c1">Connection lost. Reconnecting<span id="crashDots">.</span></div>
+  <div class="c2">Error: the server stopped responding (code 4004)</div>
+</div>
+<div id="ban" class="overlay hidden">
+  <div class="b1 px">YOU HAVE BEEN BANNED</div>
+  <div class="b2 px">PLAYER: <span id="banName"></span><br>REASON: RUN.<br>HOURS LEFT: ??</div>
+</div>
+<div id="loadface" class="overlay hidden">
+  <canvas id="loadfaceCanvas" width="128" height="128"></canvas>
+  <div class="l1 px">LOADING</div>
 </div>
 
 <div id="pause" class="overlay hidden">

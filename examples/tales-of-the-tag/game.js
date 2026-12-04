@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import * as PH from './physics.js';
 import * as A from './audio.js';
 import { buildWorld } from './world.js';
+import { buildCanyons } from './canyons.js';
 import { makeMonke, buildHandMesh, gtColor, furTex } from './monke.js';
 import { createDirector } from './ghosts.js';
 import { GHOST_TYPES, GHOST_IDS, EVIDENCE, EV, DIFFICULTY } from './ghostdata.js';
@@ -32,7 +33,9 @@ camera.rotation.order = 'YXZ';
 camera.layers.enable(3);          // layer 3 = first-person hands (main camera only)
 scene.add(camera);
 
-const world = buildWorld(scene);
+const MAP = new URLSearchParams(location.search).get('map') === 'canyon' ? 'canyon' : 'forest';
+const world = MAP === 'canyon' ? buildCanyons(scene) : buildWorld(scene);
+A.setAmbienceMode(MAP);
 const L = world.landmarks;
 
 // ---------- player ----------
@@ -275,7 +278,9 @@ function redrawScreen(){
 
 // ---------- state ----------
 let state = 'menu';   // menu | play | journal | tape | computer | paused | jumpscare | grabbed | end
-let difficulty = 'intermediate', guess = null, lbGlitch = false, evidenceMarks = {}, evidenceLog = [], lastArea = '';
+let leaderWatch = 0, sirenHeard = 0;
+let lagT = 0, crashT = 0, crashCb = null, crashMuted = false, tempCode = null, tempCodeT = 0;
+let difficulty = localStorage.getItem('tott-diff') || 'intermediate', guess = null, lbGlitch = false, evidenceMarks = {}, evidenceLog = [], lastArea = '';
 let collected = 0, startTime = 0, T = 0, sirenMuted = false, seenArmHint = false;
 let jsGhost = null, jsT = 0, grabT = 0, grabFrom = 0, dread = 0, landDip = 0;
 const keys = {};
@@ -300,6 +305,22 @@ const director = createDirector({
   inSafeUI: () => state !== 'play',
   difficulty: () => DIFFICULTY[difficulty],
   playerName: () => player.name,
+  camPos: () => camera.position,
+  camPitch: () => player.pitch,
+  surfaceAt: (x, y, z) => { const h = PH.nearestSurface(x, y-0.95, z, 1.2); return h ? h.mat : 'grass'; },
+  handLocal(){
+    const cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
+    return hands.map(h => {
+      const dx = h.world.x - player.x, dy = h.world.y - (player.y + EYE), dz = h.world.z - player.z;
+      return { x: dx*cy - dz*sy, y: dy, z: -dx*sy - dz*cy };
+    });
+  },
+  lag(d){ lagT = Math.max(lagT, d); },
+  crash(cb){ startCrash(cb); },
+  setPlayerColor(code, dur){
+    tempCode = code; tempCodeT = dur; applyLook();
+    caption(`Your monke's color changed to ${code.join(' ')}... you didn't do that.`, '#5dff5d', 4);
+  },
   setOrbs: (room) => equip.setOrbs(room),
   addPrint: (hit) => equip.addPrint(hit),
   deviceActive: () => equip.deviceActive(),
@@ -309,8 +330,9 @@ const director = createDirector({
     if(on){
       // a lobby "join" bloop from the stump
       const em = A.makeEmitter(6, 0.8); em.setPos(L.stump.x, 2, L.stump.z);
-      A.tone(523, 0.08, { type:'triangle', vol:0.3, em }); A.tone(784, 0.12, { type:'triangle', vol:0.3, em, delay:0.08 });
+      A.sfx.lobbyJoin(em);
       setTimeout(() => em.dispose(), 1500);
+      leaderWatch = 24;
     }
   },
 });
@@ -366,8 +388,13 @@ document.addEventListener('pointerlockchange', () => {
 });
 $('pause').addEventListener('click', () => { $('pause').classList.add('hidden'); state = 'play'; A.initAudio(); tryLock(); });
 $('startBtn').addEventListener('click', startGame);
+document.querySelectorAll('.diff').forEach(b => b.classList.toggle('on', b.dataset.d === difficulty));
+document.querySelectorAll('.mapb').forEach(b => {
+  b.classList.toggle('on', b.dataset.m === MAP);
+  b.addEventListener('click', () => { if(b.dataset.m !== MAP) location.search = b.dataset.m === 'canyon' ? '?map=canyon' : ''; });
+});
 document.querySelectorAll('.diff').forEach(b => b.addEventListener('click', () => {
-  difficulty = b.dataset.d;
+  difficulty = b.dataset.d; localStorage.setItem('tott-diff', difficulty);
   document.querySelectorAll('.diff').forEach(x => x.classList.toggle('on', x === b));
   A.initAudio(); A.sfx.beepUI();
 }));
@@ -466,7 +493,7 @@ function openTape(t){
   for(const h of hands){ h.held = false; h.anchored = false; }
   player.vx = player.vy = player.vz = 0;
   $('tapeTitle').textContent = t.lore.title;
-  $('tapeBody').textContent = t.lore.body;
+  $('tapeBody').textContent = MAP === 'canyon' ? t.lore.body.replace(/\n*>>[^\n]*\s*$/, '') : t.lore.body;
   $('tapeCount').textContent = `${collected} / 8 TAPES`;
   $('tape').classList.remove('hidden');
   redrawScreen(); updateHUD();
@@ -506,7 +533,7 @@ function drawComputer(){
   $('compSwatch').style.background = '#'+gtColor(...player.code).getHexString();
 }
 function applyLook(){
-  const c = gtColor(...player.code);
+  const c = gtColor(...(tempCode || player.code));
   furMat.color.copy(c); furMat.emissive.copy(c).multiplyScalar(0.28); body.setColor(c);
   if(body.tag && body.tag.userData.text !== player.name){ body.setName(player.name); setLayer(body.tag, 1); }
   redrawLeaderboard(); redrawScreen();
@@ -759,6 +786,7 @@ function afterCatch(){
   director.endHunt(jsGhost);
   jsGhost = null;
   $('flash').style.opacity = '0';
+  $('ban').classList.add('hidden'); $('loadface').classList.add('hidden');
   updateHUD();
   if(player.lives <= 0){ endGame('dead'); return; }
   state = 'play';
@@ -775,6 +803,13 @@ function updateJumpscare(dt){
   g.monke.group.rotation.y = player.yaw;
   g.monke.poseArm(-1, -1.4, 0.3); g.monke.poseArm(1, -1.4, 0.3);
   $('flash').style.opacity = String(0.5 + Math.random()*0.4);
+  const special = g.id === 'run' ? 'ban' : g.id === 'pbbv' ? 'loadface' : null;
+  if(special && jsT > 1.1){
+    $(special).classList.remove('hidden');
+    if(special === 'ban') $('banName').textContent = player.name;
+    if(jsT > 3.6) afterCatch();
+    return;
+  }
   if(jsT > 1.15) afterCatch();
 }
 function updateGrab(dt){
@@ -952,13 +987,53 @@ function updateHUD(){
 // ---------- attract mode (menu background) ----------
 function attract(dt){
   const a = T*0.05;
-  camera.position.set(L.treehouse.x + Math.cos(a)*26, 12 + Math.sin(T*0.2)*1.5, L.treehouse.z + 18 + Math.sin(a)*26);
-  camera.lookAt(L.treehouse.x, 7, L.treehouse.z + 10);
+  const At = L.attract;
+  camera.position.set(At.x + Math.cos(a)*At.r, At.h + Math.sin(T*0.2)*1.5, At.z + Math.sin(a)*At.r);
+  camera.lookAt(At.x, At.y, At.z);
 }
 // a pink monke is waiting at the gazebo on the menu screen
-const menuDaisy = makeMonke({ color:GHOST_TYPES.daisy.color, name:'DAISY09', longArms:true, tagColor:'#ffd0f6' });
-menuDaisy.group.position.set(L.gazebo.x, 1.25, L.gazebo.z);
+const MG = MAP === 'canyon' ? { t:GHOST_TYPES.j3vu, n:'J3VU', c:'#5dff5d' } : { t:GHOST_TYPES.daisy, n:'DAISY09', c:'#ffd0f6' };
+const menuDaisy = makeMonke({ color:MG.t.color, name:MG.n, longArms:true, tagColor:MG.c, trackEyes:true });
+menuDaisy.group.position.set(L.menuGhost.x, L.menuGhost.y, L.menuGhost.z);
 scene.add(menuDaisy.group);
+
+// ---------- fake game crash (Tiptoe) ----------
+function startCrash(cb){
+  if(state !== 'play' && state !== 'journal') { cb && cb(); return; }
+  if(state === 'journal') closeJournal(true);
+  for(const h of hands) release(h.side);
+  state = 'crash'; crashT = 0; crashCb = cb; crashMuted = A.isMuted();
+  A.stuckBuzz(1.1);
+}
+function updateCrash(dt){
+  crashT += dt;
+  if(crashT < 1.1){ lagT = Math.max(lagT, 0.05); return; }          // frozen frame + stuck audio
+  if(crashT < 4.2){
+    if($('crash').classList.contains('hidden')){ $('crash').classList.remove('hidden'); A.setMuted(true); }
+    $('crashDots').textContent = '.'.repeat(1 + Math.floor(crashT*2)%3);
+    return;
+  }
+  $('crash').classList.add('hidden'); A.setMuted(crashMuted);
+  state = 'play';
+  const cb = crashCb; crashCb = null; cb && cb();
+}
+// PBBV's loading screen: the monke face with red eyes
+{
+  const c = $('loadfaceCanvas'), g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  // the loading monke: brown head, peach face, eyes that should be white... but are red
+  g.fillStyle = '#3a2216'; g.beginPath(); g.arc(64, 64, 60, 0, Math.PI*2); g.fill();
+  g.fillStyle = '#5a3524'; g.beginPath(); g.arc(14, 56, 16, 0, Math.PI*2); g.arc(114, 56, 16, 0, Math.PI*2); g.fill();
+  g.fillStyle = '#d9a58a'; g.beginPath(); g.ellipse(64, 58, 40, 30, 0, 0, Math.PI*2); g.fill();
+  g.beginPath(); g.ellipse(64, 92, 30, 22, 0, 0, Math.PI*2); g.fill();
+  for(const x of [46, 82]){
+    g.fillStyle = '#120000'; g.beginPath(); g.arc(x, 56, 12, 0, Math.PI*2); g.fill();
+    g.fillStyle = '#ff1010'; g.beginPath(); g.arc(x, 56, 8, 0, Math.PI*2); g.fill();
+    g.fillStyle = '#ffb0b0'; g.fillRect(x-1, 54, 3, 3);
+  }
+  g.fillStyle = '#2a1510'; g.fillRect(56, 82, 5, 5); g.fillRect(67, 82, 5, 5);
+  g.fillRect(50, 100, 28, 3);
+}
 
 // ============================================================
 //  main loop
@@ -985,17 +1060,24 @@ function frame(now){
   const raw = (now-last)/1000; last = now;
   adaptQuality(raw);
   simulate(Math.min(0.05, raw));
+  if(lagT > 0) return;                         // lag: the picture freezes while the world keeps going
   if(state !== 'menu') renderMirror();
   renderer.render(scene, camera);
 }
 function simulate(dt){
   T += dt;
+  if(lagT > 0) lagT -= dt;
+  if(tempCodeT > 0){ tempCodeT -= dt; if(tempCodeT <= 0){ tempCode = null; applyLook(); } }
 
   menuDaisy.group.visible = state === 'menu';
   if(state === 'menu'){
     attract(dt);
-    menuDaisy.group.rotation.y = Math.atan2(camera.position.x - L.gazebo.x, camera.position.z - L.gazebo.z);
-    menuDaisy.aimArm(1, camera.position);
+    // body stays put; only the head follows the camera around (all the way around)
+    const rel = Math.atan2(camera.position.x - L.menuGhost.x, camera.position.z - L.menuGhost.z) - 0.6;
+    menuDaisy.group.rotation.y = 0.6;
+    menuDaisy.turnHead(Math.atan2(Math.sin(rel), Math.cos(rel)), 0.25, -0.35);
+    menuDaisy.setGaze(camera.position, 1.5);
+    menuDaisy.poseArm(-1, 0, 0.04); menuDaisy.poseArm(1, 0, 0.04);
   } else {
     if(state === 'play' || state === 'journal'){
       if(state === 'play'){ stepPlayer(dt); checkPickups(); }
@@ -1004,6 +1086,7 @@ function simulate(dt){
       prompt();
     }
     else if(state === 'jumpscare') updateJumpscare(dt);
+    else if(state === 'crash') updateCrash(dt);
     else if(state === 'grabbed') updateGrab(dt);
     else if(state === 'computer'){ if(Math.floor(T*2) !== Math.floor((T-dt)*2)) drawComputer(); }
 
@@ -1037,6 +1120,18 @@ function simulate(dt){
   const flicker = director.hunting && Math.random() < 0.07 ? 0.6 : 0;
   world.setDread(dread, flicker);
   world.update(dt, T, director.sirenActive);
+  // passive evidence: a name on the leaderboard that shouldn't be there / the siren going off on its own
+  if(state === 'play' || state === 'journal'){
+    if(leaderWatch > 0){
+      leaderWatch -= dt;
+      const inStump = Math.hypot(player.x - L.stump.x, player.z - L.stump.z) < 6 && player.y < 4;
+      if(inStump && lbGlitch){ leaderWatch = 0; evidenceFound('leader', 'A name that isn\'t yours is on the leaderboard.'); }
+    }
+    if(director.sirenActive && L.siren && Math.hypot(player.x - L.siren.x, player.z - L.siren.z) < 25){
+      sirenHeard += dt;
+      if(sirenHeard > 1.5 && !evidenceLog.includes('siren')) evidenceFound('siren', 'The siren went off by itself.');
+    } else sirenHeard = 0;
+  }
   world.followSun(camera.position.x, camera.position.z);
   mirrorMat.uniforms.time.value = T;
   mirrorMat.uniforms.glow.value += ((guess || director.final ? 1 : 0.15) - mirrorMat.uniforms.glow.value)*Math.min(1, dt);
@@ -1046,7 +1141,7 @@ function simulate(dt){
   if(A.ctx){
     camera.getWorldDirection(_d);
     A.setListener(camera.position.x, camera.position.y, camera.position.z, _d.x, _d.y, _d.z);
-    if(state === 'play' || state === 'journal') A.ambience(dt, dread, player.x, player.z);
+    if(state === 'play' || state === 'journal') A.ambience(dt, dread, player.x, player.z, director.hush);
   }
 
   // HUD
@@ -1061,6 +1156,6 @@ function simulate(dt){
 world.setDread(0);
 redrawLeaderboard(); redrawScreen();
 requestAnimationFrame(frame);
-window.__TOTT = { player, hands, director, world, PH, equip, get state(){ return state; }, physicsStep, grab, release, startGame, simulate,
-  setDifficulty(d){ difficulty = d; }, setGuess(g){ guess = g; renderJournal(); }, get guess(){ return guess; }, evidenceMarks:() => evidenceMarks, openJournal, closeJournal, endGame, camera };
+window.__TOTT = { player, hands, director, world, PH, equip, get state(){ return state; }, get evidenceLog(){ return evidenceLog; }, landmarks: L, physicsStep, grab, release, startGame, simulate,
+  setDifficulty(d){ difficulty = d; }, get lagT(){ return lagT; }, MAP, setGuess(g){ guess = g; renderJournal(); }, get guess(){ return guess; }, evidenceMarks:() => evidenceMarks, openJournal, closeJournal, endGame, camera };
 showHotbar();

@@ -128,20 +128,56 @@ function startWind(){
   windSrc.connect(windFilter); windFilter.connect(windGain); windGain.connect(ambBus);
   windSrc.start();
 }
-let birdT = 2;
-export function ambience(dt, dread, px, pz){
+let birdT = 2, ambMode = 'forest', ringOsc = null, ringGain = null, whistleOsc = null, whistleGain = null;
+export function setAmbienceMode(m){ ambMode = m; }
+// hush: 0..1 — when a ghost is close the world goes dead silent
+export function ambience(dt, dread, px, pz, hush=0){
   if(!ctx) return;
   const t = ctx.currentTime;
+  const canyon = ambMode === 'canyon';
   if(windFilter){
-    windFilter.frequency.setTargetAtTime(300 + Math.sin(t*0.3)*120 + dread*400, t, 0.5);
-    windGain.gain.setTargetAtTime(0.04 + dread*0.06, t, 0.5);
+    windFilter.frequency.setTargetAtTime((canyon ? 520 : 300) + Math.sin(t*(canyon ? 0.45 : 0.3))*(canyon ? 260 : 120) + dread*400, t, 0.5);
+    const base = canyon ? 0.075 + Math.max(0, Math.sin(t*0.21))*0.05 : 0.04;
+    windGain.gain.setTargetAtTime((base + dread*0.06)*(1 - hush*0.92), t, 0.35);
   }
-  // birds only sing when the forest feels safe
+  // the canyon whistles through the slot
+  if(canyon && !whistleOsc){
+    whistleOsc = ctx.createOscillator(); whistleOsc.type = 'sine'; whistleOsc.frequency.value = 610;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 610; bp.Q.value = 18;
+    whistleGain = ctx.createGain(); whistleGain.gain.value = 0;
+    whistleOsc.connect(bp); bp.connect(whistleGain); whistleGain.connect(ambBus); whistleOsc.start();
+  }
+  if(whistleOsc){
+    whistleOsc.frequency.setTargetAtTime(560 + Math.sin(t*0.13)*90, t, 0.8);
+    whistleGain.gain.setTargetAtTime(Math.max(0, Math.sin(t*0.21) - 0.55)*0.05*(1 - hush), t, 0.6);
+  }
+  // dead-silence ringing (tinnitus) when something is right there
+  if(!ringOsc){
+    ringOsc = ctx.createOscillator(); ringOsc.type = 'sine'; ringOsc.frequency.value = 7400;
+    ringGain = ctx.createGain(); ringGain.gain.value = 0;
+    ringOsc.connect(ringGain); ringGain.connect(ambBus); ringOsc.start();
+  }
+  ringGain.gain.setTargetAtTime(hush > 0.5 ? (hush-0.5)*0.012 : 0, t, 0.8);
   birdT -= dt;
   if(birdT <= 0){
     birdT = 1.2 + Math.random()*3.5;
-    if(dread < 0.25) bird(px, pz);
+    if(dread < 0.25 && hush < 0.2){
+      if(!canyon) bird(px, pz);
+      else if(Math.random() < 0.35) pebbles(px, pz);
+      else if(Math.random() < 0.08) hawk(px, pz);
+    }
   }
+}
+function pebbles(px, pz){
+  const em = makeEmitter(5, 1);
+  const a = Math.random()*Math.PI*2; em.setPos(px+Math.cos(a)*14, 6+Math.random()*10, pz+Math.sin(a)*14);
+  for(let i = 0; i < 4 + Math.random()*5; i++) tone(1800+Math.random()*2200, 0.03, { type:'triangle', vol:0.05, em, delay:i*0.07 + Math.random()*0.05 });
+  setTimeout(() => em.dispose(), 2000);
+}
+function hawk(px, pz){
+  const em = makeEmitter(10, 0.6); em.setPos(px+20, 30, pz-10);
+  tone(2600, 0.9, { vol:0.035, slide:1700, em }); noise(0.9, { vol:0.03, freq:2600, q:6, em });
+  setTimeout(() => em.dispose(), 2500);
 }
 function bird(px, pz){
   const em = makeEmitter(6, 1);
@@ -342,7 +378,22 @@ export function spiritSweep(dur=1.6){
   }
 }
 
+// a frozen game's audio: one tiny buffer stuck on repeat
+export function stuckBuzz(dur=1){
+  if(!ctx) return;
+  const t = ctx.currentTime, len = Math.floor(ctx.sampleRate*0.045);
+  const b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+  const f = 140 + Math.random()*120;
+  for(let i = 0; i < len; i++) d[i] = (Math.sin(i/ctx.sampleRate*f*Math.PI*2) > 0 ? 0.5 : -0.5)*0.6 + (Math.random()-0.5)*0.3;
+  const src = ctx.createBufferSource(); src.buffer = b; src.loop = true;
+  const g = ctx.createGain(); g.gain.value = 0.12;
+  src.connect(g); g.connect(master); src.start(t); src.stop(t+dur);
+}
+
 export const sfx = {
+  lobbyJoin(em=null){ tone(660, 0.08, { type:'triangle', vol:0.18, em }); tone(990, 0.14, { type:'triangle', vol:0.16, em, delay:0.08 }); },
+  lobbyLeave(em=null){ tone(880, 0.08, { type:'triangle', vol:0.16, em }); tone(520, 0.18, { type:'triangle', vol:0.15, em, delay:0.08 }); },
+  ghostTap(em, mat='grass'){ if(mat === 'wood') tone(160, 0.08, { type:'triangle', vol:0.35, em }); noise(0.08, { vol:0.45, freq: mat === 'stone' ? 2200 : 520, q:1, type: mat === 'stone' ? 'bandpass' : 'lowpass', em }); },
   pickup(){ tone(660, 0.12, { type:'triangle', vol:0.25 }); tone(990, 0.2, { type:'triangle', vol:0.22, delay:0.1 }); tone(1320, 0.35, { type:'sine', vol:0.18, delay:0.2 }); },
   banana(){ noise(0.12, { vol:0.3, freq:1800, q:1 }); noise(0.1, { vol:0.25, freq:1500, q:1, delay:0.15 }); tone(520, 0.2, { type:'triangle', vol:0.12, slide:780, delay:0.3 }); },
   whoosh(v=1){ noise(0.35, { vol:0.25*v, freq:900, q:0.6, attack:0.05 }); },

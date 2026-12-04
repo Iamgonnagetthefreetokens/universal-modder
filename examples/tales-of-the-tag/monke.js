@@ -24,7 +24,7 @@ furTex.repeat.set(2, 2);
 const chestTex = pixelNoiseTexture(16, 0.62, 0.9);
 
 // The iconic face: black outline, light grey shield, ringed eyes, nostrils.
-function faceTexture(kind='normal'){
+function faceTexture(kind='normal', noPupils=false){
   const S = 64;
   const c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d', { willReadFrequently:true });
@@ -72,6 +72,7 @@ function faceTexture(kind='normal'){
     g.fillStyle = '#111'; g.beginPath(); g.arc(cx, 20, 8.5, 0, Math.PI*2); g.fill();
     g.fillStyle = '#f2f2f2'; g.beginPath(); g.arc(cx, 20, 7, 0, Math.PI*2); g.fill();
     if(kind === 'stone'){ g.fillStyle = '#222'; g.beginPath(); g.arc(cx, 20.5, 6, 0, Math.PI*2); g.fill(); return; }
+    if(noPupils) return;
     g.fillStyle = kind === 'red' ? '#ff1a1a' : '#0a0a0a';
     g.beginPath(); g.arc(cx, 20.5, 5, 0, Math.PI*2); g.fill();
     if(kind === 'red'){ g.fillStyle = '#ffb0b0'; g.fillRect(cx-1, 19, 2, 2); }
@@ -96,7 +97,14 @@ function faceTexture(kind='normal'){
   return t;
 }
 const FACES = {};
-function getFace(kind){ return FACES[kind] || (FACES[kind] = faceTexture(kind)); }
+export function getFace(kind, noPupils=false){ const k = kind + (noPupils ? '-np' : ''); return FACES[k] || (FACES[k] = faceTexture(kind, noPupils)); }
+const pupilGeo = new THREE.CircleGeometry(0.036, 10);
+const glowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'); const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c);
+})();
 
 // Pixel-font name tag (white with black outline, like in game)
 export function makeNameTag(text, color='#ffffff'){
@@ -166,29 +174,43 @@ export function buildHandMesh(mat, scale=1, side=1){
 }
 
 // A complete monke. Origin = head center.
-export function makeMonke({ color=0x6b4a2f, name=null, longArms=false, face='normal', skeleton=false, tagColor='#fff', tall=false }={}){
+export function makeMonke({ color=0x6b4a2f, name=null, longArms=false, face='normal', skeleton=false, tagColor='#fff', tall=false, trackEyes=false }={}){
   const g = new THREE.Group();
   const mat = skeleton
     ? new THREE.MeshLambertMaterial({ color:0xe8e2cf, flatShading:true })
     : furMaterial(color);
   const greyMat = new THREE.MeshLambertMaterial({ color:0xa8a8a8, flatShading:true });
 
-  // head
+  // head (inside a neck pivot so it can turn on its own)
+  const neck = new THREE.Group(); g.add(neck);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 8, 6), mat);
   head.scale.set(1.02, 0.98, 0.88);
   head.castShadow = true;
-  g.add(head);
+  neck.add(head);
+  const pupilsOn = trackEyes && (face === 'normal' || face === 'red');
   const faceMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(0.46, 0.46),
-    new THREE.MeshLambertMaterial({ map:getFace(face), transparent:true, alphaTest:0.5 })
+    new THREE.MeshLambertMaterial({ map:getFace(face, pupilsOn), transparent:true, alphaTest:0.5 })
   );
   faceMesh.position.set(0, -0.02, 0.292);
-  g.add(faceMesh);
+  neck.add(faceMesh);
   for(const s of [-1, 1]){
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.075, 5, 4), greyMat);
     ear.scale.set(0.5, 1, 1);
     ear.position.set(0.33*s, 0.02, -0.02);
-    g.add(ear);
+    neck.add(ear);
+  }
+  // separate pupils that follow you (and glow in the dark)
+  const pupils = [], glows = [];
+  if(pupilsOn){
+    const pm = new THREE.MeshBasicMaterial({ color: face === 'red' ? 0xff1a1a : 0x0a0a0a });
+    for(const s of [-1, 1]){
+      const p = new THREE.Mesh(pupilGeo, pm);
+      p.position.set(0.072*s, 0.066, 0.296); p.userData.home = p.position.clone();
+      neck.add(p); pupils.push(p);
+      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTex, color:0xffffff, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, opacity:0 }));
+      gl.scale.setScalar(0.16); p.add(gl); gl.position.z = 0.01; glows.push(gl);
+    }
   }
 
   // torso
@@ -239,7 +261,27 @@ export function makeMonke({ color=0x6b4a2f, name=null, longArms=false, face='nor
   const trueColor = new THREE.Color(color);
   let silhouette = false;
   const api = {
-    group:g, mat, head, faceMesh, armL, armR, tag, len,
+    group:g, mat, head, faceMesh, armL, armR, tag, len, neck, pupils,
+    // eyes follow a world-space point (subtly too far — that's the point)
+    setGaze(target, amount=1){
+      if(!pupils.length) return;
+      neck.updateMatrixWorld();
+      _v.copy(target); neck.worldToLocal(_v);
+      const d = Math.max(0.3, _v.z);
+      const ox = THREE.MathUtils.clamp(_v.x/d, -1, 1)*0.022*amount, oy = THREE.MathUtils.clamp(_v.y/d, -1, 1)*0.018*amount;
+      for(const p of pupils){ p.position.x = p.userData.home.x + ox; p.position.y = p.userData.home.y + oy; }
+    },
+    setPupilScale(k){ for(const p of pupils) p.scale.setScalar(k); },
+    // glowing eyes (used while the ghost is a dark shadow figure)
+    setEyeGlow(color, k=1){
+      for(const gl of glows){ gl.material.opacity = color == null ? 0 : 0.9*k; if(color != null) gl.material.color.set(color); }
+      for(const p of pupils) p.material.color.set(color == null ? (face === 'red' ? 0xff1a1a : 0x0a0a0a) : color);
+    },
+    // head turn relative to the body (radians; no limits — owl turns)
+    turnHead(yaw, tilt=0, pitch=0){ neck.rotation.set(pitch, yaw, tilt, 'YXZ'); },
+    stretchArms(k){ armL.scale.y = armR.scale.y = k; },
+    stretchNeck(k){ neck.position.y = k*0.3; if(tag) tag.position.y = 0.62 + k*0.3; },
+    resetPose(){ neck.rotation.set(0, 0, 0); neck.position.y = 0; armL.scale.y = armR.scale.y = 1; g.scale.set(1, 1, 1); if(tag) tag.position.y = 0.62; },
     // dark shadow-figure mode: hides the ghost's real colors (true color can flicker through)
     setSilhouette(on, flicker=false){
       silhouette = on;

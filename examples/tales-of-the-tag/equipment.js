@@ -156,6 +156,9 @@ export function createEquipment(C){
         A.speak(r.text, { pitch:0.05, rate:0.6, volume:0.9 });
         C.caption(`SPIRIT BOX: "${r.text}"`, '#ff9a9a', 3.5);
         evidenceSeen('spirit', 'The ghost answered through the SPIRIT BOX!');
+      } else if(r.reason === 'nod'){
+        E.sub = r.yes ? 'IT NODDED... YES.' : 'IT SHOOK ITS HEAD... NO.';
+        C.caption(r.yes ? 'It slowly nodded at you.' : 'It slowly shook its head.', '#ffb0b0', 3);
       } else if(r.reason === 'far'){
         E.sub = 'NOTHING. TRY ITS AREA.';
       } else if(r.reason === 'static'){
