@@ -342,6 +342,24 @@ export function createDirector(C){
         watchVanish(g, dt, { near:7, unseen:1.5 });
       },
     },
+    // it teleports between the three corners of a triangle around you, in order, faster each lap
+    triangle: {
+      start(g){ const p = P(), a0 = C.camYaw() + rand(-0.3, 0.3), r = rand(9, 12), pts = [];
+        for(let k = 0; k < 3; k++){ const a = a0 + k*TAU/3, q = groundSpot(p.x - Math.sin(a)*r, p.z - Math.cos(a)*r, false); if(!q) return false; pts.push(q); }
+        g.data = { pts, k:0, hop:1.6, hopT:1.6, dur:13 }; Object.assign(g, pts[0]); ensureEm(g); return true; },
+      update(g, dt){
+        const d = g.data, p = P();
+        deadArms(g); g.yaw = Math.atan2(p.x-g.x, p.z-g.z); g.monke.turnHead(0, 0.15, -0.1);
+        d.hopT -= dt;
+        if(d.hopT <= 0){
+          d.k = (d.k + 1) % 3; Object.assign(g, d.pts[d.k]);
+          d.hop = Math.max(0.35, d.hop*0.8); d.hopT = d.hop;
+          A.glitch(g.em); if(d.hop < 0.6) A.staticBurst(0.1, 0.15, g.em);
+          if(d.hop <= 0.35 && !d.lagged){ d.lagged = true; lagWave(0.5); }
+        }
+        if(Math.hypot(g.x-p.x, g.z-p.z) < 4.5){ vanish(g, true); }
+      },
+    },
     // once you see it, it sinks into the ground — still staring
     sink: {
       start(g){ const s = spotAhead(9, 16); if(!s || s.y > 1) return false; Object.assign(g, s); g.data.dur = 14; g.yaw = Math.atan2(P().x-g.x, P().z-g.z); return true; },
@@ -560,14 +578,14 @@ export function createDirector(C){
   };
   const SCENE_WEIGHTS = {
     daisy:   { daisyWalk:5, stare:2, lagwalk:2, behind:1, headspin:1, watcher:1 },
-    pbbv:    { pbbvRoute:5, stare:2, watcher:2, behind:1, mimic:1 },
-    j3vu:    { j3vuBlink:5, lagwalk:3, stare:1, tpose:1 },
+    pbbv:    { pbbvRoute:5, stare:2, watcher:2, behind:1, mimic:1, triangle:1 },
+    j3vu:    { j3vuBlink:5, triangle:3, lagwalk:2, stare:1, tpose:1 },
     banshee: { bansheeBack:5, behind:2, stare:1, sink:2 },
     warning: { warningStand:5, tpose:3, stare:1, lagwalk:1 },
     tiptoe:  { tiptoeCrash:3, stare:2, behind:2, sink:1, watcher:1, lagwalk:1 },
-    statue:  { statueCreep:5, stare:2, watcher:2 },
+    statue:  { statueCreep:5, triangle:3, stare:2, watcher:2 },
     echo:    { echoMirror:6, mimic:5, daisyWalk:1, pbbvRoute:1, j3vuBlink:1, bansheeBack:1, headspin:1 },
-    run:     { runCross:5, watcher:2, stare:1, headspin:1 },
+    run:     { runCross:5, watcher:2, stare:1, headspin:1, triangle:1 },
   };
 
   function startManifest(force=null){
@@ -594,6 +612,7 @@ export function createDirector(C){
         ensureEm(g);
         if(name !== 'behind' && name !== 'echoMirror' && name !== 'tiptoeCrash') A.glitch(g.em);
         if(Math.random() < 0.2 && name !== 'tiptoeCrash') lagWave(rand(0.3, 0.7));
+        if(D.typeId === 'pbbv' && Math.random() < 0.35) setTimeout(() => C.flashLoad && C.flashLoad(0.18), 400);
         return name;
       }
       g.x = sx; g.y = sy; g.z = sz;
@@ -696,7 +715,7 @@ export function createDirector(C){
     ensureEm(g, 5);
     D.hunting = true;
     const mimic = pick(['daisy', 'j3vu', 'run']);
-    g.data = { dur:D.final ? 1e9 : 22 + D.awareness*0.12, lastX:p.x, lastY:p.y, lastZ:p.z, losT:0, blinkT:2.5, sayT:1, stepAcc:0, shriekT:0, mimic };
+    g.data = { dur:D.final ? 26 : 22 + D.awareness*0.12, lastX:p.x, lastY:p.y, lastZ:p.z, losT:0, blinkT:2.5, sayT:1, stepAcc:0, shriekT:0, mimic };
     const id = D.typeId;
     if(id === 'daisy') g.song = A.makeSong('daisy', g.em, { pitch:0.92, vol:0.7, warble:0.95 });
     if(id === 'j3vu')  g.song = A.makeSong('rabbit', g.em, { pitch:0.55, vol:0.7, warble:0.8 });
@@ -713,11 +732,11 @@ export function createDirector(C){
     show(g, false);
     g.frozen = false; g.monke.resetPose(); g.monke.setEyeGlow(null); g.headYaw = 0;
     g.mode = 'roam'; D.hunting = false;
-    D.huntCooldown = D.final ? 5 : 25;
+    D.huntCooldown = D.final ? 9 : 25;
     g.monke.setSilhouette(true);
     if(g.em){ g.em.panner.refDistance = 4; g.em.panner.rolloffFactor = 1; }
     const rp = roomPoint(); g.x = rp.x; g.y = rp.y; g.z = rp.z;
-    if(D.final) D.warning = 4;     // it never stops now
+    if(D.final) D.warning = 11;    // it never stops now — but you get a few seconds to run
   }
   D.endHunt = (g) => { if(g && g.id === 'lucy') lucyOff(); else endHunt(); };
 

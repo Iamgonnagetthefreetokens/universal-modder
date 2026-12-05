@@ -5,7 +5,7 @@
 // ============================================================
 
 export let ctx = null;
-let master = null, ambBus = null, sfxBus = null;
+let master = null, ambBus = null, sfxBus = null, volume = 1;
 let muted = false;
 let noiseBuf = null;
 
@@ -14,7 +14,7 @@ export function initAudio(){
   const AC = window.AudioContext || window.webkitAudioContext;
   if(!AC) return;
   ctx = new AC();
-  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9;
+  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9*volume;
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -14; comp.ratio.value = 5;
   master.connect(comp); comp.connect(ctx.destination);
@@ -28,10 +28,11 @@ export function initAudio(){
 
 export function setMuted(m){
   muted = m;
-  if(master) master.gain.setTargetAtTime(m ? 0 : 0.9, ctx.currentTime, 0.05);
+  if(master) master.gain.setTargetAtTime(m ? 0 : 0.9*volume, ctx.currentTime, 0.05);
   if(m && 'speechSynthesis' in window) speechSynthesis.cancel();
 }
 export function isMuted(){ return muted; }
+export function setVolume(v){ volume = v; if(master && !muted) master.gain.setTargetAtTime(0.9*v, ctx.currentTime, 0.05); }
 
 export function setListener(px, py, pz, fx, fy, fz){
   if(!ctx) return;

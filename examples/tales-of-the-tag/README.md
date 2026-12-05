@@ -2,14 +2,18 @@
 
 A fan-made first-person **Phasmophobia-style ghost investigation** that looks and plays
 like **Gorilla Tag**, built around the community's ghost folklore. Something is haunting
-your private **Forest** lobby. Take your gear out into the map, collect evidence,
+your private **Forest** or **Canyon** lobby. Take your gear out into the map, collect evidence,
 and figure out **which ghost it is** before it learns your name.
 
 *Fan project. Not affiliated with Another Axiom or Kinetic Games.*
 
 ## Play
 
-ES modules need an HTTP server (opening the file with `file://` won't work):
+**Easiest:** download **`TalesOfTheTag.html`** and double-click it. It is the whole game in a single
+file (Three.js included). It runs offline in Chrome, Edge or Firefox with no server. Rebuild it after
+changing the source with `./build-single.sh` (needs Node).
+
+**From source:** the ES modules need an HTTP server (`index.html` won't load from `file://`):
 
 ```sh
 cd examples/tales-of-the-tag
@@ -18,6 +22,9 @@ python3 -m http.server 8000
 ```
 
 Headphones are recommended, because every ghost sound is positioned in 3D.
+
+Press **ESC** to pause. The pause screen has settings for mouse sensitivity, volume, field of view and
+invert-Y. They're saved in your browser.
 
 ## How a contract works
 
@@ -132,14 +139,18 @@ colour, but it moves wrong.**
   - walks to the siren and holds up a hand triangle, then paces the bridge back and forth *as if waiting*
   - mutters in a deep, raspy voice
   - answers the spirit box with **head nods**
-  - its catch screen is the **red-eyed loading monke**
+  - its catch screen is the **red-eyed loading monke**, which can also flash up for a split second during sightings
 - **J3VU:** closer every time you look away, then your monke's colour changes on its own.
 - **Banshee:** stands with its back to you, then says your name and where you are.
 - **Warning Bot:** stands at the siren with its arms bent at right angles.
 - **Tiptoe:** fake-crashes your game, and when you "reconnect", it's standing there.
 - **Statue:** creeps closer between your blinks.
+- **J3VU / Statue (sometimes PBBV and RUN):** teleport around you in a triangle, faster each lap.
 - **RUN:** a black shape that crosses at the edge of your vision. Getting caught shows a ban screen.
 - **Echo:** stands in the mirror behind you.
+
+During a leaderboard glitch, the ghost's name joins the lobby, leaves, and rejoins (with the join and
+leave sounds). Its real name occasionally shows through the scramble.
 
 The leaderboard and siren evidence now log themselves when you witness them. Be in the stump during
 a leaderboard glitch, or within earshot of a self-triggered siren.

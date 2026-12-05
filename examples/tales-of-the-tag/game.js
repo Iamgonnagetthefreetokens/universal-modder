@@ -267,8 +267,11 @@ function redrawLeaderboard(){
   if(lbGlitch){
     // an unknown, garbled name joins — PBBV erases everyone else
     const garble = () => Array.from({ length:4 + Math.floor(Math.random()*4) }, () => '#?@!%&*0123456789ABCDEFGHJKMNPQRSTVWXZ'[Math.floor(Math.random()*37)]).join('');
-    const ghostEntry = { name:garble(), color:['#000', '#fff', '#f00', '#0f0', '#f0f'][Math.floor(Math.random()*5)] };
-    entries = lbGlitch === 'pbbv' ? [ghostEntry] : [me, ghostEntry];
+    const real = GHOST_TYPES[director.typeId].name.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    const ghostEntry = { name:Math.random() < 0.12 ? real : garble(), color:'#'+GHOST_TYPES[director.typeId].color.getHexString() };
+    const present = (T % 7) < 4.6;                        // in the lobby... gone... back again
+    if(present !== lbPresent){ lbPresent = present; const em = A.makeEmitter(6, 0.8); em.setPos(L.stump.x, 2, L.stump.z); (present ? A.sfx.lobbyJoin : A.sfx.lobbyLeave)(em); setTimeout(() => em.dispose(), 1500); }
+    entries = lbGlitch === 'pbbv' ? [ghostEntry] : present ? [me, ghostEntry] : [me];
   }
   world.drawLeaderboard(ROOM, entries, !!lbGlitch);
 }
@@ -278,7 +281,7 @@ function redrawScreen(){
 
 // ---------- state ----------
 let state = 'menu';   // menu | play | journal | tape | computer | paused | jumpscare | grabbed | end
-let leaderWatch = 0, sirenHeard = 0;
+let leaderWatch = 0, sirenHeard = 0, lbPresent = false;
 let lagT = 0, crashT = 0, crashCb = null, crashMuted = false, tempCode = null, tempCodeT = 0;
 let difficulty = localStorage.getItem('tott-diff') || 'intermediate', guess = null, lbGlitch = false, evidenceMarks = {}, evidenceLog = [], lastArea = '';
 let collected = 0, startTime = 0, T = 0, sirenMuted = false, seenArmHint = false;
@@ -317,6 +320,7 @@ const director = createDirector({
   },
   lag(d){ lagT = Math.max(lagT, d); },
   crash(cb){ startCrash(cb); },
+  flashLoad(d){ if(state !== 'play') return; $('loadface').classList.remove('hidden'); A.staticBurst(d, 0.25); setTimeout(() => { if(state !== 'jumpscare') $('loadface').classList.add('hidden'); }, d*1000); },
   setPlayerColor(code, dur){
     tempCode = code; tempCodeT = dur; applyLook();
     caption(`Your monke's color changed to ${code.join(' ')}... you didn't do that.`, '#5dff5d', 4);
@@ -386,7 +390,8 @@ document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
   if(!locked && state === 'play'){ state = 'paused'; $('pause').classList.remove('hidden'); for(const h of hands) release(h.side); }
 });
-$('pause').addEventListener('click', () => { $('pause').classList.add('hidden'); state = 'play'; A.initAudio(); tryLock(); });
+$('resumeBtn').addEventListener('click', () => { $('pause').classList.add('hidden'); state = 'play'; A.initAudio(); tryLock(); });
+$('quitBtn').addEventListener('click', () => location.reload());
 $('startBtn').addEventListener('click', startGame);
 document.querySelectorAll('.diff').forEach(b => b.classList.toggle('on', b.dataset.d === difficulty));
 document.querySelectorAll('.mapb').forEach(b => {
@@ -423,7 +428,17 @@ document.addEventListener('mouseup', e => {
   if(e.button === 0) release(-1);
   if(e.button === 2) release(1);
 });
-const SENS = 0.0022, HAND_SENS = 0.0034;
+const SET = Object.assign({ sens:1, vol:1, fov:78, inv:false }, JSON.parse(localStorage.getItem('tott-settings') || '{}'));
+let SENS = 0.0022*SET.sens, HAND_SENS = 0.0034*SET.sens;
+function applySettings(){
+  SENS = 0.0022*SET.sens; HAND_SENS = 0.0034*SET.sens;
+  A.setVolume(SET.vol); camera.fov = SET.fov; camera.updateProjectionMatrix();
+  localStorage.setItem('tott-settings', JSON.stringify(SET));
+  $('setSensV').textContent = SET.sens.toFixed(2)+'x'; $('setVolV').textContent = Math.round(SET.vol*100)+'%'; $('setFovV').textContent = SET.fov;
+}
+[['setSens','sens'], ['setVol','vol'], ['setFov','fov']].forEach(([id, k]) => { const el = $(id); el.value = SET[k]; el.addEventListener('input', () => { SET[k] = +el.value; applySettings(); }); });
+$('setInv').checked = SET.inv; $('setInv').addEventListener('change', () => { SET.inv = $('setInv').checked; applySettings(); });
+applySettings();
 document.addEventListener('mousemove', e => {
   if(state !== 'play' || document.pointerLockElement !== canvas) return;
   const dx = e.movementX || 0, dy = e.movementY || 0;
@@ -438,7 +453,7 @@ document.addEventListener('mousemove', e => {
     }
   } else {
     player.yaw -= dx*SENS;
-    player.pitch = clamp(player.pitch - dy*SENS, -1.5, 1.5);
+    player.pitch = clamp(player.pitch - (SET.inv ? -dy : dy)*SENS, -1.5, 1.5);
   }
 });
 window.addEventListener('keydown', e => {
@@ -781,7 +796,7 @@ function onCaught(g){
 }
 function afterCatch(){
   player.lives--;
-  player.invuln = 4;
+  player.invuln = director.final ? 7 : 4;
   player.sanity = Math.min(100, player.sanity + 15);
   director.endHunt(jsGhost);
   jsGhost = null;
