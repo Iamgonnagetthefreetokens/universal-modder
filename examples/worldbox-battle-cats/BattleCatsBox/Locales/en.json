@@ -1,0 +1,27 @@
+{
+  "battlecats_tab": "Battle Cats",
+  "battlecats_tab_description": "Cat units, cat food and cat-sized mayhem.",
+
+  "battlecats_spawn_cat": "Spawn Cat",
+  "battlecats_spawn_cat_description": "Summon a random cat of the roster onto the map.",
+
+  "battlecats_cat_food_rain": "Cat Food Rain",
+  "battlecats_cat_food_rain_description": "Drop Cat Food from the sky. Cats nearby eat it and heal.",
+
+  "battlecats_cannon_blast": "Cat Cannon",
+  "battlecats_cannon_blast_description": "Fire the Cat Cannon: a blast of pure cat power at the clicked tile.",
+
+  "battlecats_cat_swarm": "Cat Swarm",
+  "battlecats_cat_swarm_description": "Call a wave of five cats to your cursor.",
+
+  "trait_group_battlecats_traits": "Battle Cats",
+
+  "trait_battlecats_catnip": "Catnip",
+  "trait_battlecats_catnip_info": "Cats with catnip recover stamina faster and are happier.",
+
+  "trait_battlecats_bomb_fur": "Bomb Fur",
+  "trait_battlecats_bomb_fur_info": "When this cat dies, it explodes.",
+
+  "trait_battlecats_purr": "Purr",
+  "trait_battlecats_purr_info": "A warm welcome gift: this cat heals to full the moment it gains the trait."
+}

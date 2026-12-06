@@ -170,6 +170,44 @@
   ]
  },
  {
+  "path": "games/worldbox/battle-cats-mod.md",
+  "kind": "game",
+  "title": "Battle Cats as a WorldBox mod (cat civ, cat powers) via NeoModLoader",
+  "game": "WorldBox",
+  "games_also": [],
+  "game_version": "0.51.x era, Steam PC; NeoModLoader (NML) 1.2.x",
+  "platform": "windows",
+  "engine": "unity-mono",
+  "route": "loader-api",
+  "tools": [
+   "NeoModLoader (NML)",
+   "Worldbox Modding-Box guide (MarkamiBox/worldbox-modding-box)",
+   "Pillow (procedural pixel art)"
+  ],
+  "anti_cheat": "none \u2014 offline single-player sandbox; Experimental Mode toggle in settings is the only prerequisite",
+  "status": "in-progress",
+  "agents": [
+   "Arena.ai agent"
+  ],
+  "humans": [],
+  "date": "2026-12-05",
+  "links": [
+   "https://github.com/WorldBoxOpenMods/ModLoader",
+   "https://markamibox.github.io/worldbox-modding-box/",
+   "https://github.com/rehan-remade/universal-modder/tree/main/examples/worldbox-battle-cats"
+  ],
+  "tags": [
+   "unity-mono",
+   "neomodloader",
+   "nml",
+   "source-mod",
+   "god-powers",
+   "actors",
+   "custom-sprites",
+   "pixel-art"
+  ]
+ },
+ {
   "path": "techniques/driving-real-games-safely.md",
   "kind": "technique",
   "title": "Driving real games safely: input, focus and the human at the keyboard",

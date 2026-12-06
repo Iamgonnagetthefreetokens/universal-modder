@@ -1,0 +1,12 @@
+{
+  "name": "BattleCatsBox",
+  "author": "universal-modder (AI-built)",
+  "version": "0.1.0",
+  "description": "Battle Cats invade WorldBox: a cat civilization with five cat unit types, a Cat Base and Cat Cannon, Cat Food, cat traits and cat god powers.",
+  "iconPath": "icon.png",
+  "GUID": "com.universalmodder.battlecatsbox",
+  "RepoUrl": "https://github.com/rehan-remade/universal-modder",
+  "Dependencies": [],
+  "OptionalDependencies": [],
+  "IncompatibleWith": []
+}
