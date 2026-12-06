@@ -7,13 +7,16 @@ namespace BattleCatsBox
 {
     /// <summary>
     /// The cat god powers and their tab on the power bar:
-    /// spawn a cat, rain cat food, fire the Cat Cannon, spawn a cat swarm.
+    /// spawn a cat, summon the Mega Cat, rain cat food, fire the Cat Cannon
+    /// (single shot or held-down barrage), spawn a cat swarm.
     /// </summary>
     public static class BattleCatsPowers
     {
         public const string SPAWN = "battlecats_spawn_cat";
+        public const string MEGA = "battlecats_summon_mega";
         public const string FOOD = "battlecats_cat_food_rain";
         public const string BLAST = "battlecats_cannon_blast";
+        public const string BARRAGE = "battlecats_cannon_barrage";
         public const string SWARM = "battlecats_cat_swarm";
 
         private const string TAB = "Tab_BattleCats";
@@ -26,7 +29,8 @@ namespace BattleCatsBox
             BattleCatsActors.TANKCAT,
             BattleCatsActors.FASTCAT,
             BattleCatsActors.SNIPERCAT,
-            BattleCatsActors.BOMBERCAT
+            BattleCatsActors.BOMBERCAT,
+            BattleCatsActors.NINJACAT
         };
 
         public static void Initialize()
@@ -61,7 +65,30 @@ namespace BattleCatsBox
                 AssetManager.powers.add(spawn);
             }
 
-            // 2. rain cat food from the sky
+            // 2. summon the Mega Cat
+            if (AssetManager.powers.get(MEGA) == null)
+            {
+                GodPower mega = new GodPower
+                {
+                    id = MEGA,
+                    name = MEGA,
+                    rank = PowerRank.Rank0_free,
+                    path_icon = "ui/Icons/iconBattleCatsMega",
+                    unselect_when_window = true,
+                    show_tool_sizes = false,
+                    click_action = (WorldTile pTile, string pPowerID) =>
+                    {
+                        if (pTile == null || World.world == null) return false;
+
+                        World.world.units.spawnNewUnit(BattleCatsActors.MEGACAT, pTile, pSpawnSound: true, pAdultAge: true);
+                        MusicBox.playSound("event:/SFX/UNIQUE/SpawnCloud", pTile.pos.x, pTile.pos.y);
+                        return true;
+                    }
+                };
+                AssetManager.powers.add(mega);
+            }
+
+            // 3. rain cat food from the sky
             if (AssetManager.powers.get(FOOD) == null)
             {
                 GodPower food = new GodPower
@@ -85,7 +112,7 @@ namespace BattleCatsBox
                 AssetManager.powers.add(food);
             }
 
-            // 3. fire the Cat Cannon: a blast at the clicked tile
+            // 4. fire the Cat Cannon: a blast at the clicked tile
             if (AssetManager.powers.get(BLAST) == null)
             {
                 GodPower blast = new GodPower
@@ -96,19 +123,43 @@ namespace BattleCatsBox
                     path_icon = "ui/Icons/iconBattleCatsBlast",
                     unselect_when_window = true,
                     show_tool_sizes = false,
-                    click_action = (WorldTile pTile, string pPowerID) =>
-                    {
-                        if (pTile == null) return false;
-
-                        EffectsLibrary.spawnExplosionWave(pTile.posV3, 3f, 0.5f);
-                        MusicBox.playSound("event:/SFX/WEAPONS/WeaponFireballStart", pTile);
-                        return true;
-                    }
+                    click_action = (WorldTile pTile, string pPowerID) => FireBlast(pTile)
                 };
                 AssetManager.powers.add(blast);
             }
 
-            // 4. spawn a swarm of cats
+            // 5. hold the Cat Cannon for a painted barrage
+            if (AssetManager.powers.get(BARRAGE) == null)
+            {
+                GodPower barrage = new GodPower
+                {
+                    id = BARRAGE,
+                    name = BARRAGE,
+                    rank = PowerRank.Rank0_free,
+                    path_icon = "ui/Icons/iconBattleCatsBarrage",
+                    unselect_when_window = true,
+                    show_tool_sizes = true,          // player picks the brush size
+                    hold_action = true,
+                    click_interval = 0.15f,          // seconds between repeats
+                    click_action = (WorldTile pTile, string pPowerID) => FireBlast(pTile)
+                };
+
+                // The player's click path prefers the brush delegate when it is
+                // set; loop over the brush tiles with the same blast.
+                barrage.click_brush_action = (WorldTile pTile, string pPowerID) =>
+                {
+                    if (pTile == null || World.world == null) return false;
+                    GodPower power = AssetManager.powers.get(pPowerID);
+                    if (power == null || power.click_action == null) return false;
+                    World.world.loopWithBrush(pTile, Config.current_brush_data,
+                        power.click_action, pPowerID);
+                    return true;
+                };
+
+                AssetManager.powers.add(barrage);
+            }
+
+            // 6. spawn a swarm of cats
             if (AssetManager.powers.get(SWARM) == null)
             {
                 GodPower swarm = new GodPower
@@ -136,6 +187,15 @@ namespace BattleCatsBox
                 };
                 AssetManager.powers.add(swarm);
             }
+        }
+
+        private static bool FireBlast(WorldTile pTile)
+        {
+            if (pTile == null) return false;
+
+            EffectsLibrary.spawnExplosionWave(pTile.posV3, 3f, 0.5f);
+            MusicBox.playSound("event:/SFX/WEAPONS/WeaponFireballStart", pTile);
+            return true;
         }
 
         private static void Tab()
@@ -178,8 +238,10 @@ namespace BattleCatsBox
         private static void Buttons()
         {
             PowerButtonCreator.CreateGodPowerButton(SPAWN, Icon("iconBattleCatsSpawn"), tab.transform);
+            PowerButtonCreator.CreateGodPowerButton(MEGA, Icon("iconBattleCatsMega"), tab.transform);
             PowerButtonCreator.CreateGodPowerButton(FOOD, Icon("iconBattleCatsFood"), tab.transform);
             PowerButtonCreator.CreateGodPowerButton(BLAST, Icon("iconBattleCatsBlast"), tab.transform);
+            PowerButtonCreator.CreateGodPowerButton(BARRAGE, Icon("iconBattleCatsBarrage"), tab.transform);
             PowerButtonCreator.CreateGodPowerButton(SWARM, Icon("iconBattleCatsSwarm"), tab.transform);
         }
 

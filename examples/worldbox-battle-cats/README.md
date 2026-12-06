@@ -6,7 +6,7 @@ style of the mods built by the universal-modder loop.
 
 ## What's in it
 
-**Five cat unit types** (civ creatures — they found cities, join the cat kingdom and go to war):
+**Seven cat unit types** (civ creatures — they found cities, join the cat kingdom and go to war):
 
 | Actor id | Name | Role |
 |---|---|---|
@@ -15,9 +15,21 @@ style of the mods built by the universal-modder loop.
 | `battlecats_fastcat` | Lunge Cat | very fast, fragile |
 | `battlecats_snipercat` | Sniper Cat | long range, high damage |
 | `battlecats_bombercat` | Bomber Cat | medium stat all-rounder |
+| `battlecats_megacat` | Mega Cat | big, tough, hits hard |
+| `battlecats_ninjacat` | Ninja Cat | very fast attacker |
 
-**A cat faction** — `battlecats` (settled) and `battlecats_nomads` (the wild stage), so spawned
-cats form their own kingdoms instead of joining the humans.
+**A dog enemy roster** — the classic rivals. Cloned from the wolf, so they are wild animals that
+hate cats:
+
+| Actor id | Name | Role |
+|---|---|---|
+| `battlecats_dog_hound` | Hound | balanced dog |
+| `battlecats_dog_bulldog` | Bulldog | tanky, armored |
+| `battlecats_dog_greyhound` | Greyhound | very fast |
+
+**Two factions** — `battlecats` + `battlecats_nomads` (cats) and `battlecats_hounds` +
+`battlecats_hounds_nomads` (dogs). Cats and dogs are sworn enemies, so drop both on the map and
+watch the wars start.
 
 **Two buildings**, cloned from working vanilla buildings and re-skinned with custom pixel art:
 
@@ -32,11 +44,13 @@ cats form their own kingdoms instead of joining the humans.
 - `battlecats_bomb_fur` — the cat explodes on death.
 - `battlecats_purr` — heals to full once, the moment it's added.
 
-**Four god powers** on a dedicated "Battle Cats" power tab:
+**Six god powers** on a dedicated "Battle Cats" power tab:
 
 - **Spawn Cat** — summons a random cat of the roster.
+- **Summon Mega Cat** — calls the Mega Cat to the tile.
 - **Cat Food Rain** — drops Cat Food on the tile and its neighbours.
 - **Cat Cannon** — a blast at the clicked tile.
+- **Cat Cannon Barrage** — hold to paint the map with blasts (pick a brush size first).
 - **Cat Swarm** — five cats at your cursor.
 
 ## Install

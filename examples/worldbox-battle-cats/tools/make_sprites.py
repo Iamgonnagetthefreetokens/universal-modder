@@ -245,6 +245,114 @@ def draw_cat_face(size=32, pal=None, crown=False, heart=False, leaf=False,
     return img
 
 
+# ---------------------------------------------------------------- dog body
+def draw_dog(size=32, pal=None, phase=0, swim=False, outline=True):
+    """Side-view dog, facing right, standing on the bottom row."""
+    p = pal or {
+        "body": (192, 138, 78, 255), "dark": (150, 104, 58, 255),
+        "belly": (226, 196, 158, 255), "nose": (70, 60, 52, 255),
+        "inner": (210, 168, 118, 255), "eye": INK,
+    }
+    img = new_img(size, size)
+    d = ImageDraw.Draw(img)
+    s = size / 32.0
+
+    def R(x0, y0, x1, y1, c):
+        rect(d, int(x0 * s), int(y0 * s), int(x1 * s), int(y1 * s), c)
+
+    def P(x, y, c):
+        px(d, int(x * s), int(y * s), c)
+
+    def L(pts, c, w=1):
+        pline(d, [(int(x * s), int(y * s)) for x, y in pts], c, w)
+
+    if swim:
+        tail = [(9, 17), (6, 17), (3, 16)]
+        L(tail, p["body"], 2)
+        R(11, 15, 24, 23, p["body"])
+        R(13, 19, 22, 23, p["belly"])
+        R(22, 10, 29, 20, p["body"])
+        L([(22, 11), (24, 7), (26, 11)], p["body"])     # pricked ears
+        L([(26, 11), (28, 7), (30, 11)], p["body"])
+        L([(22, 11), (24, 9), (25, 11)], p["inner"])
+        L([(26, 11), (28, 9), (29, 11)], p["inner"])
+        R(25, 13, 27, 16, WHITE)
+        R(25, 14, 26, 16, p["eye"])
+        # long snout
+        R(28, 16, 31, 20, p["body"])
+        P(31, 18, p["nose"])
+        L([(12, 23), (12, 26)], p["body"], 2)
+        L([(18, 23), (18, 26)], p["body"], 2)
+    else:
+        tail = [(9, 18), (6, 18), (3, 17)]
+        if phase == 2:
+            tail = [(9, 18), (6, 16), (3, 15)]
+        L(tail, p["body"], 2)
+
+        def leg(x, lift):
+            L([(x, 23), (x, 28 - lift)], p["body"], 2)
+
+        leg(12, 0 if phase in (0, 2) else 2)
+        leg(18, 2 if phase in (0, 2) else 0)
+        R(10, 15, 24, 23, p["body"])
+        R(12, 19, 22, 23, p["belly"])
+        # head with long snout + pricked ears
+        R(22, 11, 29, 21, p["body"])
+        R(27, 15, 31, 21, p["body"])          # snout
+        P(31, 18, p["nose"])
+        L([(22, 12), (24, 7), (26, 12)], p["body"])
+        L([(26, 11), (28, 7), (30, 11)], p["body"])
+        L([(22, 12), (24, 9), (25, 12)], p["inner"])
+        L([(26, 11), (28, 9), (29, 11)], p["inner"])
+        R(25, 14, 27, 17, WHITE)
+        R(25, 15, 26, 17, p["eye"])
+        L([(29, 19), (31, 20)], INK)
+    return img
+
+
+def draw_dog_face(size=32, pal=None, crown=False):
+    """Front-facing dog face for icons."""
+    p = pal or {"body": (192, 138, 78, 255), "dark": (150, 104, 58, 255),
+                "nose": (70, 60, 52, 255), "inner": (210, 168, 118, 255),
+                "eye": INK}
+    img = new_img(size, size)
+    d = ImageDraw.Draw(img)
+    s = size / 32.0
+
+    def R(x0, y0, x1, y1, c):
+        rect(d, int(x0 * s), int(y0 * s), int(x1 * s), int(y1 * s), c)
+
+    def P(x, y, c):
+        px(d, int(x * s), int(y * s), c)
+
+    def L(pts, c, w=1):
+        pline(d, [(int(x * s), int(y * s)) for x, y in pts], c, w)
+
+    # floppy ears
+    L([(8, 12), (6, 4), (12, 12)], p["dark"], 2)
+    L([(24, 12), (26, 4), (20, 12)], p["dark"], 2)
+    # head
+    R(8, 11, 24, 25, p["body"])
+    # muzzle
+    R(12, 19, 20, 24, p["belly"] if "belly" in p else (226, 196, 158, 255))
+    # eyes
+    R(10, 14, 13, 17, WHITE)
+    R(19, 14, 22, 17, WHITE)
+    R(11, 15, 12, 17, p["eye"])
+    R(20, 15, 21, 17, p["eye"])
+    # nose
+    R(15, 19, 17, 21, p["nose"])
+    L([(16, 22), (16, 23)], INK)
+    # tongue
+    R(15, 23, 17, 25, (230, 140, 140, 255))
+    if crown:
+        L([(9, 4), (11, 1), (13, 4)], GOLD, 2)
+        L([(13, 4), (16, 0), (19, 4)], GOLD, 2)
+        L([(19, 4), (21, 1), (23, 4)], GOLD, 2)
+        P(16, 0, RED)
+    return img
+
+
 # ---------------------------------------------------------------- actors
 CAT_PALETTES = {
     "cat": {"body": ORANGE, "dark": ORANGE_D, "belly": BELLY, "nose": NOSE,
@@ -257,9 +365,29 @@ CAT_PALETTES = {
                   "nose": NOSE, "inner": (110, 114, 122, 255), "eye": GREEN},
     "bombercat": {"body": CALICO_A, "dark": ORANGE_D, "belly": WHITE,
                   "nose": NOSE, "inner": (252, 196, 128, 255), "eye": INK},
+    "megacat": {"body": (222, 150, 50, 255), "dark": (168, 106, 30, 255),
+                "belly": (252, 220, 160, 255), "nose": NOSE,
+                "inner": (252, 196, 128, 255), "eye": RED},
+    "ninjacat": {"body": BLACK, "dark": BLACK_D, "belly": (120, 124, 130, 255),
+                 "nose": NOSE, "inner": (96, 100, 108, 255), "eye": GREEN},
 }
 
-ACTOR_IDS = ["cat", "tankcat", "fastcat", "snipercat", "bombercat"]
+ACTOR_IDS = ["cat", "tankcat", "fastcat", "snipercat", "bombercat",
+             "megacat", "ninjacat"]
+
+DOG_PALETTES = {
+    "hound": {"body": (192, 138, 78, 255), "dark": (150, 104, 58, 255),
+              "belly": (226, 196, 158, 255), "nose": (70, 60, 52, 255),
+              "inner": (210, 168, 118, 255), "eye": INK},
+    "bulldog": {"body": (160, 160, 150, 255), "dark": (118, 118, 108, 255),
+                "belly": (210, 210, 200, 255), "nose": (70, 60, 52, 255),
+                "inner": (180, 180, 170, 255), "eye": INK},
+    "greyhound": {"body": (222, 196, 150, 255), "dark": (180, 150, 104, 255),
+                  "belly": (244, 226, 200, 255), "nose": (70, 60, 52, 255),
+                  "inner": (220, 192, 148, 255), "eye": INK},
+}
+
+DOG_IDS = ["hound", "bulldog", "greyhound"]
 
 
 def gen_actors():
@@ -286,6 +414,30 @@ def gen_actors():
         # per-cat icon (front face)
         save(draw_cat_face(pal=pal), "ui", "Icons", "iconBattleCats%s.png"
              % cid.capitalize())
+
+    # the dog enemy roster
+    for did in DOG_IDS:
+        pal = DOG_PALETTES[did]
+        base = os.path.join("actors", "species", "other", "battlecats_dog_" + did)
+        for folder in ("main", "child"):
+            for i in range(4):
+                img = draw_dog(pal=pal, phase=i)
+                if folder == "child":
+                    small = img.resize((20, 20), Image.NEAREST)
+                    canvas = new_img(32, 32)
+                    canvas.paste(small, (6, 12), small)
+                    img = canvas
+                save(img, base, folder, "walk_%d.png" % i)
+            for i in range(4):
+                img = draw_dog(pal=pal, phase=i, swim=True)
+                if folder == "child":
+                    small = img.resize((20, 20), Image.NEAREST)
+                    canvas = new_img(32, 32)
+                    canvas.paste(small, (6, 12), small)
+                    img = canvas
+                save(img, base, folder, "swim_%d.png" % i)
+        save(draw_dog_face(pal=pal), "ui", "Icons", "iconBattleCatsDog%s.png"
+             % did.capitalize())
 
 
 # ---------------------------------------------------------------- buildings
@@ -437,6 +589,21 @@ def gen_icons():
     save(draw_cat_face(pal=CAT_PALETTES["cat"], heart=True), "ui", "Icons",
          "iconBattleCatsPurr.png")
 
+    # new powers: mega cat summon + cannon barrage, and the dog kingdom icon
+    save(draw_cat_face(pal=CAT_PALETTES["megacat"], crown=True), "ui", "Icons",
+         "iconBattleCatsMega.png")
+    img = new_img(32, 32)
+    c = draw_cannon_icon()
+    img.paste(c, (0, 0), c)
+    d = ImageDraw.Draw(img)
+    for (x, y, r) in [(6, 4, 3), (24, 2, 3), (14, 26, 3), (27, 24, 2)]:
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(255, 190, 70, 255))
+        d.ellipse([x - r + 1, y - r + 1, x + r - 1, y + r - 1],
+                  fill=(255, 230, 140, 255))
+    save(img, "ui", "Icons", "iconBattleCatsBarrage.png")
+    save(draw_dog_face(pal=DOG_PALETTES["hound"], crown=True), "ui", "Icons",
+         "iconBattleCatsDogKingdom.png")
+
 
 def draw_cannon_icon():
     img = new_img(32, 32)
@@ -497,7 +664,7 @@ def gen_sprites_json():
         print("wrote", os.path.relpath(path, ROOT))
 
     write(SPRITES_JSON, "ui", "Icons", "sprites.json")
-    for cid in ACTOR_IDS:
+    for cid in ACTOR_IDS + ["dog_" + d for d in DOG_IDS]:
         write(ACTOR_SPRITES_JSON, "actors", "species", "other",
               "battlecats_" + cid, "sprites.json")
         # sprites.json applies per folder; the frames sit in main/ and child/,
@@ -525,16 +692,28 @@ def gen_preview():
         rows.append(row)
         label.append("battlecats_" + cid + " walk")
 
+    # dog roster row
+    for did in DOG_IDS:
+        row = []
+        for i in range(4):
+            img = Image.open(os.path.join(
+                RES, "actors", "species", "other", "battlecats_dog_" + did,
+                "main", "walk_%d.png" % i)).convert("RGBA")
+            row.append(img)
+        rows.append(row)
+        label.append("battlecats_dog_" + did + " walk")
+
     icons = []
     for name in ["iconBattleCatsSpawn", "iconBattleCatsFood",
                  "iconBattleCatsBlast", "iconBattleCatsSwarm",
+                 "iconBattleCatsMega", "iconBattleCatsBarrage",
                  "iconBattleCatsCatnip", "iconBattleCatsBomb",
                  "iconBattleCatsPurr", "iconBattleCatsTab"]:
         icons.append(Image.open(os.path.join(RES, "ui", "Icons",
                                              name + ".png")).convert("RGBA"))
 
     W = 32 * 5 + 20
-    H = 32 * (len(rows) + 2) + 40 + 32 * 2
+    H = 32 * (len(rows) + 2) + 40 + 32 * 3
     sheet = Image.new("RGBA", (W, H), (30, 26, 38, 255))
     d = ImageDraw.Draw(sheet)
     y = 10

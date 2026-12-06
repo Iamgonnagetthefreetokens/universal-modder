@@ -5,11 +5,17 @@
   "battlecats_spawn_cat": "Spawn Cat",
   "battlecats_spawn_cat_description": "Summon a random cat of the roster onto the map.",
 
+  "battlecats_summon_mega": "Summon Mega Cat",
+  "battlecats_summon_mega_description": "Call the mighty Mega Cat to the clicked tile.",
+
   "battlecats_cat_food_rain": "Cat Food Rain",
   "battlecats_cat_food_rain_description": "Drop Cat Food from the sky. Cats nearby eat it and heal.",
 
   "battlecats_cannon_blast": "Cat Cannon",
   "battlecats_cannon_blast_description": "Fire the Cat Cannon: a blast of pure cat power at the clicked tile.",
+
+  "battlecats_cannon_barrage": "Cat Cannon Barrage",
+  "battlecats_cannon_barrage_description": "Hold to paint the map with Cat Cannon blasts. Pick a brush size first.",
 
   "battlecats_cat_swarm": "Cat Swarm",
   "battlecats_cat_swarm_description": "Call a wave of five cats to your cursor.",
