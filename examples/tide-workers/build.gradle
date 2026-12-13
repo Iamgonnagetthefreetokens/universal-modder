@@ -1,0 +1,101 @@
+// Tide x Villager Workers - Forge 1.20.1 addon.
+// Build layout modelled on the Villager Workers build (ForgeGradle 6 + mixingradle, official mappings).
+
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net' }
+        maven { url = 'https://repo.spongepowered.org/maven' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath group: 'net.minecraftforge.gradle', name: 'ForgeGradle', version: '6.+', changing: true
+        classpath group: 'org.spongepowered', name: 'mixingradle', version: '0.7-SNAPSHOT'
+    }
+}
+
+apply plugin: 'net.minecraftforge.gradle'
+apply plugin: 'org.spongepowered.mixin'
+apply plugin: 'idea'
+
+mixin {
+    add sourceSets.main, 'mixins.tideworkers.refmap.json'
+    config 'mixins.tideworkers.json'
+
+    disableTargetValidator = true
+    overwriteErrorLevel = 'error'
+}
+
+version = '1.0.0'
+group = 'dev.rehan.tideworkers'
+archivesBaseName = 'tideworkers-1.20.1'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+
+    runs {
+        client {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            mods {
+                'tideworkers' {
+                    source sourceSets.main
+                }
+            }
+        }
+        server {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            mods {
+                'tideworkers' {
+                    source sourceSets.main
+                }
+            }
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'cursemaven'
+        url = 'https://www.cursemaven.com'
+    }
+    // Local mod jars, downloaded by ./fetch_deps.sh (Tide, Villager Workers, Recruits, Cloth Config).
+    flatDir { dirs 'libs' }
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.1'
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+    // The three mods this addon bridges, plus Tide's Cloth Config requirement.
+    // Coordinates are nominal: fetch_deps.sh renames every download to these file names.
+    implementation fg.deobf('local:tide:2.1.1')
+    implementation fg.deobf('local:workers:2.1.0')
+    implementation fg.deobf('local:recruits:1.16.0')
+    implementation fg.deobf('local:cloth-config:11.1.0')
+
+    // CurseMaven fallback (same jars, known file IDs). Uncomment and drop the flatDir
+    // lines above if you would rather not run fetch_deps.sh:
+    // implementation fg.deobf('curse.maven:workers-567450:9433200')    // workers-1.20.1-2.1.0
+    // implementation fg.deobf('curse.maven:recruits-523860:8253342')   // recruits 1.16.0
+    // implementation fg.deobf('curse.maven:tide-884685:<file-id>')     // tide-forge-1.20.1-x.y.z
+    // implementation fg.deobf('curse.maven:cloth-config-349039:452913') // cloth-config 11.x for 1.20.1
+}
+
+jar {
+    manifest {
+        attributes([
+                'MixinConfigs'       : 'mixins.tideworkers.json',
+                'Specification-Title': 'tideworkers',
+                'Specification-Version': '1',
+                'Implementation-Title': project.name,
+                'Implementation-Version': project.version
+        ])
+    }
+    finalizedBy('reobfJar')
+}

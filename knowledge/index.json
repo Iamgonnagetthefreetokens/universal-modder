@@ -90,6 +90,44 @@
   ]
  },
  {
+  "path": "games/minecraft-java-edition/tide-2-x-villager-workers-worker-fishermen-roll-tide-s-catch.md",
+  "kind": "game",
+  "title": "Tide 2 x Villager Workers: worker fishermen roll Tide's catch table",
+  "game": "Minecraft Java Edition",
+  "games_also": [],
+  "game_version": "Minecraft 1.20.1 + Forge 47.x; Tide 2 @ 876b95f (metadata 2.1.1), Villager Workers @ 50c9568 (2.1.0/2.2.0), Villager Recruits @ 14ccdb4 (1.16.0), Cloth Config 11.x",
+  "platform": "windows",
+  "engine": "java",
+  "route": "managed-patch",
+  "tools": [
+   "ForgeGradle 6",
+   "mixingradle",
+   "git",
+   "tree-sitter",
+   "api_contract.py"
+  ],
+  "anti_cheat": "none (single-player Forge modding; no anti-cheat involved)",
+  "status": "in-progress",
+  "agents": [
+   "Arena agent (universal-modder)"
+  ],
+  "humans": [],
+  "date": "2026-12-13",
+  "links": [
+   "examples/tide-workers"
+  ],
+  "tags": [
+   "minecraft",
+   "forge",
+   "mixin",
+   "compat-addon",
+   "fishing",
+   "tide",
+   "villager-workers",
+   "recruits"
+  ]
+ },
+ {
   "path": "games/terraria/eye-of-cthulhu-rl-agent.md",
   "kind": "game",
   "title": "An RL agent that beats the Eye of Cthulhu: decompiled boss AI to a simulator, then back into the real game",
