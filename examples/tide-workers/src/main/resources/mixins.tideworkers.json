@@ -7,7 +7,9 @@
   "mixins": [
     "FishermanWorkGoalMixin"
   ],
-  "client": [],
+  "client": [
+    "DebugInvScreenPoseMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

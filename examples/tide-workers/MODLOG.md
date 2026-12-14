@@ -129,3 +129,34 @@ examples/tide-workers/
 ├── README.md
 └── MODLOG.md                      # this file
 ```
+
+## Field report 2026-12-13: crash opening recruit inventory (creative + spawn egg)
+
+- **Symptom (user):** game crashes as soon as the recruit inventory opens (creative
+  mode, right-click with recruit spawn egg). Crash report:
+  `java.util.NoSuchElementException` at `ArrayDeque.getLast` ← `PoseStack.pushPose`
+  ← `ToastComponent$ToastInstance.render` ← `GameRenderer.render`.
+- **Diagnosis:** the frame's `GuiGraphics` pose starts with exactly one base pose
+  (per-frame object, `Minecraft.runTick` line 1078). The exception frame is
+  `ArrayDeque.getLast`, which only `pushPose()` calls (`popPose()` calls
+  `removeLast`) - so the crash is a **push on an already-emptied stack**: something
+  earlier in the frame popped the base pose.
+- **Root cause (Villager Recruits, not this mod):** `DebugInvScreen.renderLabels()`
+  (recruits `client/gui/DebugInvScreen.java`, last statement) calls
+  `guiGraphics.pose().popPose()` with **no matching pushPose anywhere in the file**.
+  Sequence: `AbstractContainerScreen.render` pushes its wrapper pose (line 92) ->
+  orphan pop eats the wrapper -> vanilla wrapper pop (line 144) eats the base ->
+  toast renderer's `pushPose` dies. The `debug_container` menu logs the same
+  "opening hire container"+"Recruit is" lines as the normal inventory, which made
+  the log ambiguous; the user confirmed creative + spawn egg (the only trigger for
+  `openDebugScreen`, `AbstractRecruitEntity` line 1570). Verified present in the
+  shipped 1.15.2 (file unchanged since the 1.15.2 release commit) and current main.
+  All other recruits/workers/tide screens and toasts audited for push/pop balance -
+  this orphan pop is the only imbalance.
+- **Fix:** `mixin/DebugInvScreenPoseMixin.java` - `@Inject` at HEAD of
+  `DebugInvScreen.renderLabels` pushes one extra pose so the orphan pop cancels
+  ours and the vanilla wrapper keeps its own; the base pose survives. Registered
+  under `"client"` in `mixins.tideworkers.json`. Harmless if upstream ever fixes
+  the bug (a per-frame leak that dies with the frame's GuiGraphics).
+- **Not the cause:** our FishermanWorkGoalMixin / WorkerTideHook / journal credit -
+  none of them run during screen rendering.
