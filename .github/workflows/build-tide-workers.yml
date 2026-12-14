@@ -37,7 +37,40 @@ jobs:
 
       - name: Build
         working-directory: examples/tide-workers
-        run: ./gradlew build --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew build --no-daemon --stacktrace 2>&1 | tee build.log
+
+      # This sandbox cannot reach GitHub's log server, so surface build errors as
+      # annotations (readable through api.github.com) and in the job summary.
+      - name: Report build failure
+        if: failure()
+        working-directory: examples/tide-workers
+        run: |
+          python3 - <<'EOF'
+          import re, pathlib
+          log_path = pathlib.Path('build.log')
+          lines = log_path.read_text(errors='replace').splitlines() if log_path.exists() else ['build.log missing']
+          pattern = re.compile(r'error:|FAILURE:|What went wrong|Caused by:|Task \S+ FAILED|Could not |Execution failed|Caused by')
+          hits = [i for i, l in enumerate(lines) if pattern.search(l)]
+          shown = set()
+          annotations = 0
+          for i in hits:
+              for j in range(max(0, i - 2), min(len(lines), i + 3)):
+                  if j in shown:
+                      continue
+                  shown.add(j)
+                  text = lines[j].replace('\r', '')[:480]
+                  if text.strip():
+                      print(f'::error::{text}')
+                      annotations += 1
+              if annotations >= 30:
+                  break
+          summary = pathlib.Path(os.environ['GITHUB_STEP_SUMMARY']) if (os := __import__('os')) else None
+          with open(summary, 'a') as fh:
+              fh.write('## Build failed - last 150 log lines\n\n```\n')
+              fh.write('\n'.join(lines[-150:]) + '\n```\n')
+          EOF
 
       - name: Upload mod jar
         uses: actions/upload-artifact@v4
