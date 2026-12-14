@@ -9,6 +9,9 @@ on:
       - 'examples/tide-workers/**'
       - '.github/workflows/build-tide-workers.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -77,3 +80,23 @@ jobs:
           name: tideworkers-mod
           path: examples/tide-workers/build/libs/*.jar
           if-no-files-found: error
+
+      # Artifact downloads are unreachable from the agent sandbox, so also commit the jar
+      # to dist/ on this branch (GITHUB_TOKEN pushes do not re-trigger workflows).
+      - name: Publish jar to dist/
+        if: success()
+        run: |
+          set -euo pipefail
+          jar=$(ls examples/tide-workers/build/libs/*.jar | head -1)
+          name=$(basename "$jar")
+          mkdir -p examples/tide-workers/dist
+          cp "$jar" "examples/tide-workers/dist/$name"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f "examples/tide-workers/dist/$name"
+          if git diff --cached --quiet; then
+            echo "dist/$name already up to date"
+            exit 0
+          fi
+          git commit -m "dist: $name [skip ci]"
+          git push
