@@ -48,10 +48,10 @@ jobs:
         working-directory: examples/tide-workers
         run: |
           python3 - <<'EOF'
-          import re, pathlib
+          import os, re, pathlib
           log_path = pathlib.Path('build.log')
           lines = log_path.read_text(errors='replace').splitlines() if log_path.exists() else ['build.log missing']
-          pattern = re.compile(r'error:|FAILURE:|What went wrong|Caused by:|Task \S+ FAILED|Could not |Execution failed|Caused by')
+          pattern = re.compile(r'error:|FAILURE:|What went wrong|Caused by:|Task \S+ FAILED|Could not |Execution failed')
           hits = [i for i, l in enumerate(lines) if pattern.search(l)]
           shown = set()
           annotations = 0
@@ -66,8 +66,7 @@ jobs:
                       annotations += 1
               if annotations >= 30:
                   break
-          summary = pathlib.Path(os.environ['GITHUB_STEP_SUMMARY']) if (os := __import__('os')) else None
-          with open(summary, 'a') as fh:
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as fh:
               fh.write('## Build failed - last 150 log lines\n\n```\n')
               fh.write('\n'.join(lines[-150:]) + '\n```\n')
           EOF
