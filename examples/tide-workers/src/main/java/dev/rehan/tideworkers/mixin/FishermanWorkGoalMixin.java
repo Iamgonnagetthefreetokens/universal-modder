@@ -20,7 +20,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(FishermanWorkGoal.class)
 public class FishermanWorkGoalMixin {
 
-    @Inject(method = "spawnFishingLoot", at = @At("HEAD"), cancellable = true)
+    // remap = false: spawnFishingLoot is a Villager Workers method, not an obfuscated
+    // Minecraft one - the mixin AP must not look it up in the MC mappings.
+    @Inject(method = "spawnFishingLoot", at = @At("HEAD"), cancellable = true, remap = false)
     private void tideworkers$rollTideCatch(CallbackInfo ci) {
         FishermanWorkGoal goal = (FishermanWorkGoal) (Object) this;
         FishermanEntity fisherman = goal.fisherman;

@@ -4,7 +4,7 @@ import com.li64.tide.Tide;
 import com.li64.tide.data.fishing.CatchResult;
 import com.li64.tide.data.fishing.FishingContext;
 import dev.rehan.tideworkers.catchroll.CatchRoller;
-import net.minecraft.commands.CommandDispatcher;
+import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
