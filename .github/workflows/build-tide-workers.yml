@@ -56,7 +56,7 @@ jobs:
           shown = set()
           annotations = 0
           for i in hits:
-              for j in range(max(0, i - 2), min(len(lines), i + 3)):
+              for j in range(max(0, i - 1), min(len(lines), i + 6)):
                   if j in shown:
                       continue
                   shown.add(j)

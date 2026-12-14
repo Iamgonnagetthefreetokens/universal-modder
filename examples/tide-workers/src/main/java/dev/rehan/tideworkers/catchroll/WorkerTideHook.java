@@ -23,7 +23,7 @@ import net.minecraft.world.phys.Vec3;
 public class WorkerTideHook extends TideFishingHook {
 
     public WorkerTideHook(ServerLevel level, BlockPos pos, ItemStack rod) {
-        super(TideEntityTypes.FISHING_BOBBER.get(), level);
+        super(TideEntityTypes.FISHING_BOBBER, level);
         this.rod = rod;
         this.setPos(Vec3.atBottomCenterOf(pos));
     }
