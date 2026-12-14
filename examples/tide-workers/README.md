@@ -40,6 +40,10 @@ from either mod** — only this bridge, which requires them at runtime.
 
 ## Build
 
+**Fastest: take the ready-made jar.** Every push runs `.github/workflows/build-tide-workers.yml`
+on GitHub's runners; the built jar is committed to [`dist/`](dist/) on this branch (and attached
+to the Actions run as the `tideworkers-mod` artifact).
+
 ```bash
 cd examples/tide-workers
 ./fetch_deps.sh        # pulls the four mod jars from Modrinth into libs/ (curl + python3)
