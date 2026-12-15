@@ -160,3 +160,30 @@ examples/tide-workers/
   the bug (a per-frame leak that dies with the frame's GuiGraphics).
 - **Not the cause:** our FishermanWorkGoalMixin / WorkerTideHook / journal credit -
   none of them run during screen rendering.
+
+## Field report 2 (2026-12-15): startup crash from the first crash-fix build
+
+The new jar crashed the game **during startup**:
+
+```
+InvalidInjectionException: @Inject on tideworkers$balancePoseStack could not find any
+targets matching 'renderLabels' in com.talhanation.recruits.client.gui.DebugInvScreen
+  at ModScreens.registerMenus(ModScreens.java:35)  -> ModLoader FATAL
+  -> "Unreported exception thrown!" -> ForgeLoadingOverlay
+```
+
+Cause: `renderLabels` is a **vanilla mojang-mapping method name** (AbstractContainerScreen),
+so Forge's reobf renames it to its SRG name (`m_...`) inside the shipped Recruits jar. The
+mixin was built with `remap = false`, so it looked up the literal name at runtime, found
+nothing, and failed the injection with `require = 1` → class-load failure of `DebugInvScreen`
+the moment `ModScreens.registerMenus` referenced it.
+
+Verified against the actual 1.15.2 release commit (`cff03e08`, the update.json commit that
+bumped `1.20.1-recommended` from 1.15.1 to 1.15.2): `DebugInvScreen.renderLabels` spans
+lines 267-425 and the orphan `popPose()` is at line 423 - inside the method, as assumed.
+Fix: drop `remap = false` from both `@Mixin` and `@Inject` on this mixin so the annotation
+processor emits the mojmap→SRG refmap entry (contrast: `spawnFishingLoot` in the WorkGoal
+mixin is NOT a vanilla name and keeps `remap = false`).
+
+Also learned: the CI compile is only a syntax/type oracle - it cannot catch runtime mixin
+target resolution, which depends on the *shipped* (reobfuscated) dependency jars.
