@@ -1,0 +1,7 @@
+{
+  "tideworkers.command.players_only": "This command can only be run by a player.",
+  "tideworkers.command.no_tide": "Tide's fishing manager is not ready yet (server still starting?).",
+  "tideworkers.command.error": "Tide catch roll failed: %1$s",
+  "tideworkers.command.testcatch.empty": "Tide roll at your position: no valid catch (conditions failed).",
+  "tideworkers.command.testcatch.result": "Tide roll at your position [%1$s]: %2$s"
+}

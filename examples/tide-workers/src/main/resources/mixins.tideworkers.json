@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.rehan.tideworkers.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "mixins.tideworkers.refmap.json",
+  "mixins": [
+    "FishermanWorkGoalMixin"
+  ],
+  "client": [
+    "DebugInvScreenPoseMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

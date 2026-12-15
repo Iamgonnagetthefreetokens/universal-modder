@@ -1,0 +1,51 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+issueTrackerURL="https://github.com/Iamgonnagetthefreetokens/universal-modder/issues"
+
+[[mods]]
+modId="tideworkers"
+version="1.0.1"
+displayName="Tide x Villager Workers"
+authors="rehan, built with AI assistance (universal-modder)"
+description='''
+Tide 2 x Villager Workers: hired fishermen roll Tide's catch system
+(100+ fish, crates and loot) instead of the vanilla fishing loot table,
+and catches are credited to the owner's fishing journal.
+Unofficial compatibility addon - requires Tide 2, Villager Workers and Villager Recruits.
+'''
+
+[[dependencies.tideworkers]]
+    modId="forge"
+    mandatory=true
+    versionRange="[47,)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.tideworkers]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1,1.21)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.tideworkers]]
+    modId="tide"
+    mandatory=true
+    versionRange="[2.0,)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.tideworkers]]
+    modId="workers"
+    mandatory=true
+    versionRange="[2.1,)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.tideworkers]]
+    modId="recruits"
+    mandatory=true
+    versionRange="[1.15.0,)"
+    ordering="AFTER"
+    side="BOTH"

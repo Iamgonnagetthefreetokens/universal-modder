@@ -1,0 +1,102 @@
+# Builds the Tide x Villager Workers addon (examples/tide-workers) on GitHub's runners,
+# where Maven/Modrinth/Mojang are reachable. Produces the installable mod jar as an artifact.
+name: build-tide-workers
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'examples/tide-workers/**'
+      - '.github/workflows/build-tide-workers.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-tideworkers-${{ hashFiles('examples/tide-workers/gradle/wrapper/gradle-wrapper.properties', 'examples/tide-workers/build.gradle') }}
+          restore-keys: gradle-tideworkers-
+
+      - name: Fetch mod dependencies (Tide, Workers, Recruits, Cloth Config)
+        working-directory: examples/tide-workers
+        run: chmod +x fetch_deps.sh gradlew && ./fetch_deps.sh
+
+      - name: Build
+        working-directory: examples/tide-workers
+        run: |
+          set -o pipefail
+          ./gradlew build --no-daemon --stacktrace 2>&1 | tee build.log
+
+      # This sandbox cannot reach GitHub's log server, so surface build errors as
+      # annotations (readable through api.github.com) and in the job summary.
+      - name: Report build failure
+        if: failure()
+        working-directory: examples/tide-workers
+        run: |
+          python3 - <<'EOF'
+          import os, re, pathlib
+          log_path = pathlib.Path('build.log')
+          lines = log_path.read_text(errors='replace').splitlines() if log_path.exists() else ['build.log missing']
+          pattern = re.compile(r'error:|FAILURE:|What went wrong|Caused by:|Task \S+ FAILED|Could not |Execution failed')
+          hits = [i for i, l in enumerate(lines) if pattern.search(l)]
+          shown = set()
+          annotations = 0
+          for i in hits:
+              for j in range(max(0, i - 1), min(len(lines), i + 6)):
+                  if j in shown:
+                      continue
+                  shown.add(j)
+                  text = lines[j].replace('\r', '')[:480]
+                  if text.strip():
+                      print(f'::error::{text}')
+                      annotations += 1
+              if annotations >= 30:
+                  break
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as fh:
+              fh.write('## Build failed - last 150 log lines\n\n```\n')
+              fh.write('\n'.join(lines[-150:]) + '\n```\n')
+          EOF
+
+      - name: Upload mod jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: tideworkers-mod
+          path: examples/tide-workers/build/libs/*.jar
+          if-no-files-found: error
+
+      # Artifact downloads are unreachable from the agent sandbox, so also commit the jar
+      # to dist/ on this branch (GITHUB_TOKEN pushes do not re-trigger workflows).
+      - name: Publish jar to dist/
+        if: success()
+        run: |
+          set -euo pipefail
+          jar=$(ls examples/tide-workers/build/libs/*.jar | head -1)
+          name=$(basename "$jar")
+          mkdir -p examples/tide-workers/dist
+          cp "$jar" "examples/tide-workers/dist/$name"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f "examples/tide-workers/dist/$name"
+          if git diff --cached --quiet; then
+            echo "dist/$name already up to date"
+            exit 0
+          fi
+          git commit -m "dist: $name [skip ci]"
+          git push
